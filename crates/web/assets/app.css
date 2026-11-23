@@ -36,7 +36,7 @@ button.link:hover { text-decoration: underline; }
 /* running agent: name on a rotating triangular prism, tilting on hover */
 #agents .prism-tilt { display: inline-block; perspective: 260px; }
 #agents .prism-tilt-inner { display: inline-block; transform-style: preserve-3d; }
-#agents .prism { display: inline-block; position: relative; width: 120px; height: 22px; transform-style: preserve-3d; animation: spin 3.2s linear infinite; }
+#agents .prism, #chat-name .prism { display: inline-block; position: relative; width: 120px; height: 20px; transform-style: preserve-3d; animation: spin 4s linear infinite; }
 #agents .prism { height: 20px; }
 #agents .prism .face { position: absolute; inset: 0; display: flex; align-items: center; color: var(--accent); backface-visibility: hidden; transform: rotateX(0deg) translateZ(5.8px); white-space: nowrap; overflow: hidden; }
 #agents .prism .face:nth-child(2) { transform: rotateX(120deg) translateZ(5.8px); }
