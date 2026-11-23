@@ -117,7 +117,7 @@
       const { blocks } = await api(`/api/transcript/${encodeURIComponent(name)}`, undefined, "GET");
       const prevLen = (state.transcripts.get(name) || []).length;
       state.transcripts.set(name, blocks);
-      const expanded = new Set([...el.chat.querySelectorAll(".tool.expanded")].map((n) => n.dataset.key));
+      const expanded = new Set([...el.chat.querySelectorAll(".tool.expanded, .thinking.expanded")].map((n) => n.dataset.key));
       if (name === state.selected) renderChat(blocks, expanded, prevLen !== blocks.length);
     } catch (e) { toast(e.message); }
     finally {
@@ -143,6 +143,7 @@
   function renderBlock(b, i, expanded) {
     const d = document.createElement("div");
     d.className = "block " + b.type;
+    d.dataset.key = `${b.type}:${i}:${b.id || ""}`;
     switch (b.type) {
       case "user":
         d.textContent = b.text; break;
@@ -150,14 +151,19 @@
         const m = document.createElement("div"); m.className = "md"; m.innerHTML = md(b.text);
         d.appendChild(m); if (b.streaming) d.classList.add("streaming"); break;
       }
-      case "thinking":
-        d.textContent = firstLine(b.text); d.title = b.text; break;
+      case "thinking": {
+        const lines = b.text.split("\n").filter((l) => l.trim()).length;
+        const head = document.createElement("span"); head.className = "head";
+        head.textContent = `${firstLine(b.text).slice(0, 160)}${lines > 1 ? `  · ${lines} thoughts, click to expand` : ""}`;
+        const body = document.createElement("div"); body.className = "body"; body.textContent = b.text;
+        d.append(head, body);
+        head.onclick = () => d.classList.toggle("expanded");
+        break;
+      }
       case "notice":
         d.textContent = b.text; if (b.level !== "info") d.classList.add(b.level); break;
       case "tool": {
-        const key = `${i}:${b.id}`;
-        d.dataset.key = key;
-        if (expanded && expanded.has(key)) d.classList.add("expanded");
+        if (expanded && expanded.has(d.dataset.key)) d.classList.add("expanded");
         if (b.status === "running") d.classList.add("running");
         if (b.status === "error") d.classList.add("error");
         const head = document.createElement("div"); head.className = "head";

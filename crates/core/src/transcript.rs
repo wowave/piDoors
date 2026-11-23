@@ -74,6 +74,9 @@ pub struct Transcript {
     /// Final text of the last finished assistant message: the reply to a
     /// hand-off.
     pub last_reply: Option<String>,
+    /// The run's single thinking block: all reasoning of one run (which may
+    /// span many LLM calls) is folded into it instead of one block per step.
+    run_thinking: Option<usize>,
 }
 
 impl Transcript {
@@ -95,6 +98,9 @@ impl Transcript {
     /// Fold one pi session event into the transcript.
     pub fn apply(&mut self, ev: &Value) {
         let kind = ev.get("type").and_then(Value::as_str).unwrap_or("");
+        if kind == "agent_start" {
+            self.run_thinking = None;
+        }
         match kind {
             "message_start" => {
                 let msg = ev.get("message");
@@ -126,10 +132,13 @@ impl Transcript {
                                 text.push_str(delta);
                             }
                         } else {
-                            // Thinking goes into its own collapsed block before
-                            // the text, created on first delta.
-                            let needs_new =
-                                !matches!(self.blocks.last(), Some(Block::Thinking { .. }));
+                            // All thinking of a run goes into one collapsed block,
+                            // created on the first delta of the run and placed
+                            // before the run's first text.
+                            let existing = self.run_thinking.filter(|&i| {
+                                matches!(self.blocks.get(i), Some(Block::Thinking { .. }))
+                            });
+                            let needs_new = existing.is_none();
                             if needs_new {
                                 // Keep it ahead of the (possibly empty) streaming text block.
                                 let at = self.streaming.unwrap_or(self.blocks.len());
@@ -143,8 +152,13 @@ impl Transcript {
                                     *s += 1;
                                 }
                                 self.reindex_tools_from(at);
+                                self.run_thinking = Some(at);
                             }
-                            if let Some(Block::Thinking { text }) = self.blocks.last_mut() {
+                            let i = self.run_thinking.expect("set above");
+                            if let Some(Block::Thinking { text }) = self.blocks.get_mut(i) {
+                                if !text.is_empty() && !text.ends_with('\n') {
+                                    text.push('\n');
+                                }
                                 text.push_str(delta);
                             }
                         }
@@ -204,14 +218,7 @@ impl Transcript {
                 match role(msg) {
                     Some("assistant") => {
                         // Replace streamed blocks for this message with authoritative content.
-                        let start = self.streaming.map(|i| {
-                            // Include a thinking block that directly precedes the text.
-                            if i > 0 && matches!(self.blocks[i - 1], Block::Thinking { .. }) {
-                                i - 1
-                            } else {
-                                i
-                            }
-                        });
+                        let start = self.streaming;
                         if let Some(s) = start {
                             let end = self.blocks.len();
                             // Preserve tool blocks (they may still be executing) by keeping them.
@@ -240,11 +247,13 @@ impl Transcript {
                                         }
                                     }
                                     Some("thinking") => {
+                                        // Reasoning was streamed into the run's thinking
+                                        // block already; a late subscriber (resume) has none.
                                         let text = part
                                             .get("thinking")
                                             .and_then(Value::as_str)
                                             .unwrap_or("");
-                                        if !text.trim().is_empty() {
+                                        if !text.trim().is_empty() && self.run_thinking.is_none() {
                                             self.blocks.push(Block::Thinking {
                                                 text: text.to_string(),
                                             });
@@ -436,6 +445,18 @@ impl Transcript {
                 _ => {}
             }
         }
+        // One thinking block per run when rebuilding from history too.
+        let mut merged: Vec<Block> = Vec::new();
+        for b in t.blocks {
+            match (merged.last_mut(), b) {
+                (Some(Block::Thinking { text: prev }), Block::Thinking { text }) => {
+                    prev.push('\n');
+                    prev.push_str(&text);
+                }
+                (_, b) => merged.push(b),
+            }
+        }
+        t.blocks = merged;
         t.reindex_tools();
         t
     }
@@ -664,6 +685,69 @@ mod tests {
         let mut t = Transcript::new();
         t.apply(&ev(json!({"type":"message_end","message":{"role":"user","content":[{"type":"toolResult","toolCallId":"c1","content":[]}]}})));
         assert!(t.blocks.is_empty());
+    }
+
+    #[test]
+    fn thinking_is_folded_into_one_block_per_run() {
+        let mut t = Transcript::new();
+        t.apply(&ev(json!({"type":"agent_start"})));
+        // Three LLM calls in one run, each with reasoning and a tool call.
+        for n in 0..3 {
+            t.apply(&ev(
+                json!({"type":"message_start","message":{"role":"assistant","content":[]}}),
+            ));
+            t.apply(&ev(json!({"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":format!("step {n}")}})));
+            t.apply(&ev(json!({"type":"message_update","assistantMessageEvent":{"type":"toolcall_end","toolCall":{"id":format!("c{n}"),"name":"bash","arguments":{"command":"ls"}}}})));
+            t.apply(&ev(json!({"type":"message_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":format!("step {n}")},{"type":"toolCall","id":format!("c{n}"),"name":"bash","arguments":{"command":"ls"}}]}})));
+            t.apply(&ev(json!({"type":"message_end","message":{"role":"user","content":[{"type":"toolResult","toolCallId":format!("c{n}"),"content":[]}]}})));
+        }
+        let thinking = t
+            .blocks
+            .iter()
+            .filter(|b| matches!(b, Block::Thinking { .. }))
+            .count();
+        assert_eq!(thinking, 1, "{:?}", t.blocks);
+        let Block::Thinking { text } = &t.blocks[0] else {
+            panic!()
+        };
+        assert_eq!(text, "step 0\nstep 1\nstep 2");
+        assert_eq!(
+            t.blocks
+                .iter()
+                .filter(|b| matches!(b, Block::Tool { .. }))
+                .count(),
+            3
+        );
+        // A new run gets its own block.
+        t.apply(&ev(json!({"type":"agent_start"})));
+        t.apply(&ev(
+            json!({"type":"message_start","message":{"role":"assistant","content":[]}}),
+        ));
+        t.apply(&ev(json!({"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"again"}})));
+        assert_eq!(
+            t.blocks
+                .iter()
+                .filter(|b| matches!(b, Block::Thinking { .. }))
+                .count(),
+            2
+        );
+    }
+
+    #[test]
+    fn from_messages_merges_consecutive_thinking() {
+        let msgs = vec![
+            json!({"role":"user","content":"go"}),
+            json!({"role":"assistant","content":[{"type":"thinking","thinking":"a"}]}),
+            json!({"role":"assistant","content":[{"type":"thinking","thinking":"b"},{"type":"text","text":"done"}]}),
+        ];
+        let t = Transcript::from_messages(&msgs);
+        assert_eq!(
+            t.blocks
+                .iter()
+                .filter(|b| matches!(b, Block::Thinking { .. }))
+                .count(),
+            1
+        );
     }
 
     #[test]
