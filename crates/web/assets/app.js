@@ -7,7 +7,7 @@
     usage: $("#chat-usage"), input: $("#input"), prompt: $("#prompt-label"), toast: $("#toast"),
     status: $("#statusbar"), counts: $("#counts"), version: $("#pi-version"),
     help: $("#help"), helpText: $("#help-text"), palette: $("#palette"), paletteInput: $("#palette-input"),
-    paletteList: $("#palette-list"), teams: $("#teams"), teamList: $("#team-list"),
+    paletteList: $("#palette-list"), teams: $("#teams"), teamList: $("#team-list"), suggest: $("#suggest"),
   };
 
   const state = {
@@ -250,20 +250,59 @@
     el.teams.showModal();
   }
 
-  // -------------------------------------------------------------- completions
-  function complete() {
-    const a = current(); if (!a) return;
+  // ------------------------------------------------ completions ("/" menu)
+  const suggest = { items: [], active: 0, open: false };
+  function closeSuggest() { suggest.open = false; el.suggest.classList.add("hidden"); }
+  function acceptSuggestion(i) {
+    const it = suggest.items[i]; if (!it) return;
+    el.input.value = it.insert + " ";
+    closeSuggest();
+    el.input.focus();
+  }
+  function renderSuggest() {
+    const items = suggest.items;
+    el.suggest.innerHTML = "";
+    items.forEach((it, i) => {
+      const d = document.createElement("div"); d.className = "item" + (i === suggest.active ? " active" : ""); d.setAttribute("role", "option");
+      const c = document.createElement("span"); c.className = "cmd"; c.textContent = it.cmd;
+      const h = document.createElement("span"); h.className = "desc"; h.textContent = it.desc;
+      d.append(c, h);
+      d.onclick = () => acceptSuggestion(i);
+      el.suggest.appendChild(d);
+    });
+    if (items.length) {
+      const hint = document.createElement("div"); hint.className = "hint";
+      hint.textContent = "↑/↓ choose · Tab or Enter accept · Esc close";
+      el.suggest.appendChild(hint);
+      el.suggest.classList.remove("hidden");
+      suggest.open = true;
+    } else closeSuggest();
+  }
+  function updateSuggest() {
+    const a = current();
     const text = el.input.value;
-    if (!text.startsWith("/")) { nextUnread(); return; }
-    const word = text.split(" ").pop();
-    let candidates;
-    if (text.startsWith("/to ")) candidates = state.agents.map((x) => x.name).filter((n) => n.startsWith(word)).map((n) => "/to " + n);
-    else if (!text.includes(" ")) candidates = state.commands.map((c) => c.command).filter((c) => c.startsWith(text));
-    else return;
-    if (candidates.length === 1) {
-      const lastSpace = text.lastIndexOf(" ");
-      el.input.value = (lastSpace >= 0 ? text.slice(0, lastSpace + 1) : "") + (text.startsWith("/to ") ? candidates[0].slice(4) : candidates[0]) + " ";
-    } else if (candidates.length > 1) toast(candidates.join("   "));
+    if (!a || !text.startsWith("/") || el.input.selectionStart !== text.length) { closeSuggest(); return; }
+    const firstSpace = text.indexOf(" ");
+    if (firstSpace === -1) {
+      suggest.items = state.commands.filter((c) => c.command.startsWith(text)).map((c) => ({ cmd: c.command, desc: c.help.slice(c.command.length).trim(), insert: c.command }));
+    } else if (text.startsWith("/to ")) {
+      const prefix = text.slice(4);
+      suggest.items = state.agents.filter((x) => x.name.startsWith(prefix)).map((x) => ({ cmd: "/to " + x.name, desc: `hand a task to ${x.name}${x.running ? " (busy: queued)" : ""}`, insert: "/to " + x.name }));
+    } else if (text.startsWith("/team ") && !text.endsWith(" ")) {
+      // Team ids are fetched on demand; show the hint until loaded.
+      suggest.items = (state.teamIds || []).filter((id) => id.startsWith(text.slice(6))).map((id) => ({ cmd: "/team " + id, desc: "load this preset team", insert: "/team " + id }));
+      if (!state.teamIds) api("/api/teams", undefined, "GET").then(({ teams }) => { state.teamIds = teams.map((t) => t.id); if (text.startsWith("/team ")) updateSuggest(); }).catch(() => {});
+    } else { closeSuggest(); return; }
+    suggest.active = 0;
+    renderSuggest();
+  }
+  function suggestKey(e) {
+    if (!suggest.open) return false;
+    if (e.key === "ArrowDown") { e.preventDefault(); suggest.active = (suggest.active + 1) % suggest.items.length; renderSuggest(); return true; }
+    if (e.key === "ArrowUp") { e.preventDefault(); suggest.active = (suggest.active - 1 + suggest.items.length) % suggest.items.length; renderSuggest(); return true; }
+    if (e.key === "Tab" || e.key === "Enter") { e.preventDefault(); acceptSuggestion(suggest.active); return true; }
+    if (e.key === "Escape") { e.preventDefault(); closeSuggest(); return true; }
+    return false;
   }
 
   // ---------------------------------------------------------------- events
@@ -280,6 +319,7 @@
   el.input.addEventListener("keydown", (e) => {
     const a = current(); if (!a) return;
     const meta = e.ctrlKey || e.metaKey;
+    if (!meta && !e.altKey && suggestKey(e)) return;
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       if (meta && e.altKey) return;
@@ -288,7 +328,7 @@
       el.input.style.height = "auto";
       return;
     }
-    if (e.key === "Tab") { e.preventDefault(); complete(); return; }
+    if (e.key === "Tab") { e.preventDefault(); nextUnread(); return; }
     if (e.key === "Escape") { e.preventDefault(); abort(); return; }
     if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); nextAgent(e.key === "ArrowUp" ? -1 : 1); return; }
     if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "p" || e.key === "n")) {
@@ -306,7 +346,9 @@
       el.input.value = h[pos] ?? "";
     }
   });
-  el.input.addEventListener("input", () => { el.input.style.height = "auto"; el.input.style.height = Math.min(200, el.input.scrollHeight) + "px"; });
+  el.input.addEventListener("input", () => { el.input.style.height = "auto"; el.input.style.height = Math.min(200, el.input.scrollHeight) + "px"; updateSuggest(); });
+  el.input.addEventListener("click", updateSuggest);
+  document.addEventListener("click", (e) => { if (suggest.open && !el.suggest.contains(e.target) && e.target !== el.input) closeSuggest(); });
 
   el.chat.addEventListener("scroll", () => { state.follow = el.chat.scrollHeight - el.chat.scrollTop - el.chat.clientHeight < 40; });
 

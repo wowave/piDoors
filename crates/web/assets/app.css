@@ -86,6 +86,15 @@ button.link:hover { text-decoration: underline; }
 .md td, .md th { border: 1px solid var(--border); padding: 4px 8px; }
 .md blockquote { border-left: 3px solid var(--border); margin: 0 0 0.7em; padding-left: 12px; color: var(--muted); }
 
+/* autocomplete menu for "/" commands */
+#main { position: relative; }
+#suggest { position: absolute; left: 20px; right: 20px; bottom: 86px; max-width: 860px; margin: 0 auto; background: var(--bg-alt); border: 1px solid var(--border); border-radius: 10px; padding: 6px; box-shadow: 0 12px 40px rgba(0,0,0,0.35); z-index: 5; max-height: 320px; overflow: auto; }
+#suggest .item { display: grid; grid-template-columns: 150px 1fr; gap: 12px; padding: 6px 10px; border-radius: 7px; cursor: pointer; }
+#suggest .item.active, #suggest .item:hover { background: var(--sel); }
+#suggest .cmd { color: var(--accent); font-family: ui-monospace, Menlo, monospace; }
+#suggest .desc { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#suggest .hint { padding: 4px 10px 2px; font-size: 12px; color: var(--dim); }
+
 /* composer */
 #toast { margin: 0 auto; max-width: 860px; width: calc(100% - 40px); padding: 4px 10px; color: var(--warn); font-size: 13px; }
 #composer { display: flex; gap: 10px; align-items: flex-start; margin: 6px 20px 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-alt); }
