@@ -33,23 +33,17 @@ button.link:hover { text-decoration: underline; }
 #agents li.selected { background: var(--sel); outline: 1px solid var(--border); }
 #agents .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #agents .meta { padding-left: 2px; grid-column: 1 / -1; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* running agent: the name on a rolling triangular prism (horizontal axis);
-   hovering tilts it left-right. One animation, restarted only when a run starts. */
-#agents .prism-tilt, #chat-name .prism-tilt { display: inline-block; perspective: 900px; }
-#agents .prism-tilt-inner, #chat-name .prism-tilt-inner { display: inline-block; transform-style: preserve-3d; }
-#agents .prism, #chat-name .prism { display: inline-block; position: relative; width: 120px; height: 20px; transform-style: preserve-3d; animation: spin 4s linear infinite; will-change: transform; }
-#chat-name { display: inline-flex; align-items: center; min-height: 24px; }
-#chat-name .prism { width: 170px; height: 22px; }
-.prism .face { position: absolute; inset: 0; display: flex; align-items: center; color: var(--accent); backface-visibility: hidden; white-space: nowrap; overflow: hidden; transform: rotateX(0deg) translateZ(5.8px); }
-.prism .face:nth-child(2) { transform: rotateX(120deg) translateZ(5.8px); }
-.prism .face:nth-child(3) { transform: rotateX(240deg) translateZ(5.8px); }
-#chat-name .prism .face { font-weight: 700; font-size: 16px; transform: rotateX(0deg) translateZ(6.4px); }
-#chat-name .prism .face:nth-child(2) { transform: rotateX(120deg) translateZ(6.4px); }
-#chat-name .prism .face:nth-child(3) { transform: rotateX(240deg) translateZ(6.4px); }
-#agents .prism-tilt:hover .prism-tilt-inner, #chat-name .prism-tilt:hover .prism-tilt-inner { animation: tilt 1.2s ease-in-out infinite alternate; }
-@keyframes spin { from { transform: rotateX(0deg); } to { transform: rotateX(360deg); } }
-@keyframes tilt { from { transform: rotateY(-10deg); } to { transform: rotateY(10deg); } }
-@media (prefers-reduced-motion: reduce) { .prism, .prism-tilt-inner { animation: none !important; } }
+/* running agent: the name rolls upward like a reel — three copies in a column
+   scrolled by one line per cycle, so the loop is seamless and the speed constant. */
+.roll { display: inline-block; height: 20px; overflow: hidden; vertical-align: bottom; color: var(--accent); }
+.roll .reel { display: flex; flex-direction: column; animation: roll 4s linear infinite; will-change: transform; }
+.roll .reel > span { display: block; height: 20px; line-height: 20px; white-space: nowrap; }
+#chat-name .roll { height: 24px; }
+#chat-name .roll .reel > span { height: 24px; line-height: 24px; font-weight: 700; font-size: 16px; }
+@keyframes roll { from { transform: translateY(0); } to { transform: translateY(-20px); } }
+#chat-name .roll .reel { animation-name: roll-header; }
+@keyframes roll-header { from { transform: translateY(0); } to { transform: translateY(-24px); } }
+@media (prefers-reduced-motion: reduce) { .roll .reel { animation: none; } }
 #agents .badge.running { color: var(--accent); }
 #agents .badge { align-self: center; font-size: 11px; }
 #agents .badge.unread { color: var(--warn); font-weight: 700; }

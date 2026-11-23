@@ -37,25 +37,21 @@
     renderSidebar(); renderHeader(); renderCounts();
   }
 
-  /** A triangular prism carrying `text` on all three faces (see CSS). */
-  function makePrism(text) {
-    const tilt = document.createElement("span"); tilt.className = "prism-tilt";
-    const inner = document.createElement("span"); inner.className = "prism-tilt-inner";
-    const prism = document.createElement("span"); prism.className = "prism";
-    for (let k = 0; k < 3; k++) {
-      const f = document.createElement("span"); f.className = "face"; f.textContent = text;
-      prism.appendChild(f);
-    }
-    inner.appendChild(prism); tilt.appendChild(inner);
-    return tilt;
+  /** A reel of `text` (three copies scrolling up one line per cycle). */
+  function makeRoll(text) {
+    const roll = document.createElement("span"); roll.className = "roll";
+    const reel = document.createElement("span"); reel.className = "reel";
+    for (let k = 0; k < 3; k++) { const r = document.createElement("span"); r.textContent = text; reel.appendChild(r); }
+    roll.appendChild(reel);
+    return roll;
   }
 
-  /** Show `text`, or a spinning prism of it when `running`. Only touches the DOM
-   *  when the mode changes, so the animation never restarts mid-spin. */
-  function setNameWithPrism(slot, text, running) {
-    const hasPrism = slot.firstElementChild?.classList.contains("prism-tilt") ?? false;
-    if (running && !hasPrism) { slot.replaceChildren(makePrism(text)); }
-    else if (!running && hasPrism) slot.textContent = text;
+  /** Show `text`, or a rolling reel of it while `running`. Only touches the DOM
+   *  when the mode changes, so the animation never restarts mid-roll. */
+  function setNameWithRoll(slot, text, running) {
+    const hasRoll = slot.firstElementChild?.classList.contains("roll") ?? false;
+    if (running && !hasRoll) slot.replaceChildren(makeRoll(text));
+    else if (!running && hasRoll) slot.textContent = text;
     else if (!running && slot.textContent !== text) slot.textContent = text;
   }
 
@@ -74,7 +70,7 @@
       }
       if (el.agents.children[i] !== li) el.agents.insertBefore(li, el.agents.children[i] ?? null);
       li.classList.toggle("selected", a.name === state.selected);
-      setNameWithPrism(li.querySelector(".name"), a.name, a.running);
+      setNameWithRoll(li.querySelector(".name"), a.name, a.running);
       const badge = li.querySelector(".badge");
       const cls = "badge " + (a.unread ? "unread" : a.running ? "running" : "");
       const txt = a.unread ? "●" : a.running ? "⟳" : "";
@@ -90,7 +86,7 @@
     const a = current();
     if (!a) { el.name.textContent = "—"; el.prompt.textContent = ""; return; }
     el.name.classList.toggle("running", !!a.running);
-    setNameWithPrism(el.name, a.name, a.running);
+    setNameWithRoll(el.name, a.name, a.running);
     const stateText = a.running ? "⟳ running" : a.started ? "idle" : "not started";
     if (el.state.textContent !== stateText) el.state.textContent = stateText;
     const stateCls = a.running ? "running" : "muted";
