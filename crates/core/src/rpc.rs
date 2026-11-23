@@ -90,8 +90,14 @@ pub fn pi_args(def: &AgentDef, _project_root: &Path, session_dir: &Path) -> Vec<
         args.push(model.clone());
     }
     if let Some(tools) = &def.tools {
+        // An explicit allowlist would hide the extension-provided `delegate`
+        // tool, so name it too when the agent may delegate.
+        let mut list = tools.clone();
+        if def.can_delegate && !list.iter().any(|t| t == "delegate") {
+            list.push("delegate".into());
+        }
         args.push("--tools".into());
-        args.push(tools.join(","));
+        args.push(list.join(","));
     }
     if !def.prompt.trim().is_empty() {
         args.push("--append-system-prompt".into());
@@ -191,6 +197,7 @@ impl RpcClient {
             }
             None => Stdio::inherit(),
         };
+        tracing::debug!(%label, ?args, ?env, "spawning pi");
         let mut command = Command::new(bin);
         command
             .args(args)
@@ -433,5 +440,10 @@ mod tests {
         let reviewer = crate::config::builtin_agents().remove(1);
         let args = pi_args(&reviewer, Path::new("."), Path::new("/s"));
         assert!(args.contains(&"read,grep,find,ls".to_string()));
+        // can_delegate adds the extension tool to an explicit allowlist.
+        let mut d = reviewer.clone();
+        d.can_delegate = true;
+        let a = pi_args(&d, Path::new("."), Path::new("/s"));
+        assert!(a.contains(&"read,grep,find,ls,delegate".to_string()));
     }
 }

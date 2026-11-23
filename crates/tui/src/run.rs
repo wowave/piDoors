@@ -338,6 +338,66 @@ async fn perform(
             )
             .await;
         }
+        Effect::ListTeams => match pidors_core::TeamsFile::load_all() {
+            Ok(teams) => {
+                let loaded = pidors_core::teams::loaded_team(reg.project_root());
+                let listing = teams
+                    .teams
+                    .iter()
+                    .map(|t| {
+                        (
+                            t.id.clone(),
+                            if t.source.title.is_empty() {
+                                t.id.replace('_', " ")
+                            } else {
+                                t.source.title.clone()
+                            },
+                            t.leader.name.clone(),
+                            1 + t.members.len(),
+                            loaded.as_deref() == Some(t.id.as_str()),
+                        )
+                    })
+                    .collect();
+                app.note_teams(listing);
+            }
+            Err(e) => {
+                let who = app.selected_name().to_string();
+                app.note_error(&who, format!("/team: {e}"));
+            }
+        },
+        Effect::LoadTeam { id } => {
+            let root = reg.project_root().to_path_buf();
+            let result = pidors_core::TeamsFile::load_all().and_then(|f| {
+                let team = f.get(&id).cloned().ok_or_else(|| {
+                    pidors_core::Error::Teams(format!("no team named {id}; /team lists them"))
+                })?;
+                let names = pidors_core::teams::load_team(&root, &team)?;
+                Ok(names)
+            });
+            match result {
+                Ok(names) => {
+                    reload(app, reg);
+                    app.note_team_loaded(&id, &names);
+                }
+                Err(e) => {
+                    let who = app.selected_name().to_string();
+                    app.note_error(&who, format!("/team: {e}"));
+                }
+            }
+        }
+        Effect::UnloadTeam => {
+            let root = reg.project_root().to_path_buf();
+            match pidors_core::teams::loaded_team(&root) {
+                Some(id) => match pidors_core::teams::unload_team(&root, &id) {
+                    Ok(removed) => {
+                        reload(app, reg);
+                        app.toast(format!("removed team {id} ({})", removed.join(", ")));
+                    }
+                    Err(e) => app.toast(format!("/team off: {e}")),
+                },
+                None => app.toast("no team loaded"),
+            }
+        }
         Effect::EditAgent { name } => {
             // Leave the screen, run $EDITOR on the definition, come back.
             terminal::leave(term);

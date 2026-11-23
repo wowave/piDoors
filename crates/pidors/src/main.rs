@@ -30,6 +30,15 @@ enum Cmd {
     Messages {
         agent: String,
     },
+    TeamList,
+    TeamLoad {
+        id: String,
+    },
+    /// `--team <id>`: load the team, then start the TUI.
+    TeamLoadThenTui {
+        id: String,
+    },
+    TeamOff,
 }
 
 fn usage() -> &'static str {
@@ -45,6 +54,12 @@ USAGE:
     pidors state <agent>                Print the agent's pi state as JSON
     pidors messages <agent>             Print the agent's transcript as JSON
 
+TEAMS:
+    pidors team list                   List preset teams (fictional_teams.yaml)
+    pidors team load <id>              Write a team's agents into ./.agents/
+    pidors team off                    Remove the loaded team's agents
+    pidors --team <id>                 Start the TUI with a team preloaded
+
 OPTIONS:
     -C, --cwd <dir>     Project root (default: current directory)
     --no-stream         (send) return after the prompt is accepted
@@ -55,9 +70,11 @@ fn parse(args: &[String]) -> Result<(PathBuf, Cmd)> {
     let mut cwd = std::env::current_dir()?;
     let mut rest: Vec<String> = Vec::new();
     let mut no_stream = false;
+    let mut team: Option<String> = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
+            "--team" => team = Some(it.next().context("--team needs an id")?.clone()),
             "-C" | "--cwd" => {
                 cwd = PathBuf::from(it.next().context("--cwd needs a value")?);
             }
@@ -70,6 +87,14 @@ fn parse(args: &[String]) -> Result<(PathBuf, Cmd)> {
         }
     }
     let cmd = match rest.as_slice() {
+        [] if team.is_some() => Cmd::TeamLoadThenTui {
+            id: team.clone().expect("checked"),
+        },
+        [c] if c == "team" => Cmd::TeamList,
+        [c, sub] if c == "team" && (sub == "list" || sub == "ls") => Cmd::TeamList,
+        [c, sub] if c == "team" && (sub == "off" || sub == "none") => Cmd::TeamOff,
+        [c, sub, id] if c == "team" && sub == "load" => Cmd::TeamLoad { id: id.clone() },
+        [c, id] if c == "team" => Cmd::TeamLoad { id: id.clone() },
         [] => Cmd::Tui,
         [c] if c == "tui" => Cmd::Tui,
         [c] if c == "agents" => Cmd::Agents,
@@ -101,13 +126,22 @@ fn parse(args: &[String]) -> Result<(PathBuf, Cmd)> {
     if !cwd.is_dir() {
         bail!("project root {} is not a directory", cwd.display());
     }
+    if team.is_some() && !matches!(cmd, Cmd::TeamLoadThenTui { .. }) {
+        bail!("--team cannot be combined with a subcommand; use `pidors team load <id>`");
+    }
     Ok((cwd, cmd))
 }
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (cwd, cmd) = parse(&args)?;
-    if matches!(cmd, Cmd::Tui) {
+    if let Cmd::TeamLoadThenTui { id } = &cmd
+        && let Err(e) = load_team(&cwd, id)
+    {
+        eprintln!("pidors --team {id}: {e}");
+        std::process::exit(1);
+    }
+    if matches!(cmd, Cmd::Tui | Cmd::TeamLoadThenTui { .. }) {
         // The TUI owns the terminal: logs go to a file, never stderr.
         let log_dir = pidors_core::config::state_dir().join("logs");
         let _ = std::fs::create_dir_all(&log_dir);
@@ -144,7 +178,46 @@ fn main() -> Result<()> {
 async fn run(cwd: PathBuf, cmd: Cmd) -> Result<()> {
     let mut reg = Registry::load(&cwd).await.context("loading agents")?;
     let result = match cmd {
-        Cmd::Tui => unreachable!(),
+        Cmd::Tui | Cmd::TeamLoadThenTui { .. } => unreachable!(),
+        Cmd::TeamList => {
+            println!("pi {}", reg.pi_version());
+            let teams = pidors_core::TeamsFile::load_all()?;
+            let loaded = pidors_core::teams::loaded_team(&cwd);
+            for t in &teams.teams {
+                let mark = if loaded.as_deref() == Some(t.id.as_str()) {
+                    " ● loaded"
+                } else {
+                    ""
+                };
+                println!(
+                    "{:<22} {:<44} {} agents, led by {}{mark}",
+                    t.id,
+                    if t.source.title.is_empty() {
+                        t.id.replace('_', " ")
+                    } else {
+                        t.source.title.clone()
+                    },
+                    1 + t.members.len(),
+                    t.leader.name
+                );
+            }
+            println!("\npidors team load <id>  ·  pidors team off  ·  /team inside the TUI");
+            Ok(())
+        }
+        Cmd::TeamLoad { id } => {
+            let names = load_team(&cwd, &id)?;
+            println!("loaded team {id}: {}", names.join(", "));
+            Ok(())
+        }
+        Cmd::TeamOff => {
+            let Some(id) = pidors_core::teams::loaded_team(&cwd) else {
+                println!("no team loaded in {}", cwd.display());
+                return Ok(());
+            };
+            let removed = pidors_core::teams::unload_team(&cwd, &id)?;
+            println!("removed team {id}: {}", removed.join(", "));
+            Ok(())
+        }
         Cmd::Agents => {
             println!("pi {}", reg.pi_version());
             for a in reg.agents() {
@@ -200,6 +273,16 @@ async fn run(cwd: PathBuf, cmd: Cmd) -> Result<()> {
     };
     reg.shutdown().await;
     result
+}
+
+/// Load a preset team into `cwd` and return the agent names written.
+fn load_team(cwd: &std::path::Path, id: &str) -> Result<Vec<String>> {
+    let teams = pidors_core::TeamsFile::load_all()?;
+    let team = teams
+        .get(id)
+        .cloned()
+        .with_context(|| format!("no team named {id}; see `pidors team list`"))?;
+    Ok(pidors_core::teams::load_team(cwd, &team)?)
 }
 
 /// Print events for `agent` until pi reports it has settled.

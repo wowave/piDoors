@@ -44,7 +44,11 @@ whole system; every front-end is a thin shell over it.
     `core/assets/pidors-delegate.ts` and is written to the user's pi dir at
     TUI start; edit the asset, never the installed copy. It must stay inert
     without `PIDORS_SOCKET` and `PIDORS_CAN_DELEGATE=1`.
-12. **Use the installed `pi`.** Check its major version at startup
+12. **Team agents are ordinary agent files.** `core::teams` turns a team into
+    `AgentDef`s and writes them to `<project>/.agents/`; nothing about a team
+    is special after that. An explicit `tools` allowlist must name `delegate`
+    too (see `rpc::pi_args`), otherwise pi hides the extension tool.
+13. **Use the installed `pi`.** Check its major version at startup
    (`rpc::check_pi_version`); do not pin or vendor it.
 
 ## Testing

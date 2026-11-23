@@ -73,6 +73,7 @@ pidors                           # the TUI
 | `Ctrl+↑/↓`, `Ctrl+Enter` | select a block, expand/collapse a tool call's output |
 | `/to <agent> <task>` | hand work to another agent; its reply is posted back into this chat |
 | `/agents [name]` | create or edit an agent definition in `$EDITOR` |
+| `/team [id]` / `/team off` | list or load a preset team, or remove the loaded one |
 | `/new`, `/reload`, `/help`, `/quit` | fresh session for this agent, re-read agent files, help, leave |
 
 The left pane shows each agent's state (`▸` running, `●` unread output), model
@@ -97,6 +98,31 @@ then dark. Logs never touch the screen: each agent's pi stderr goes to
 - A chain of replies is cut after **3 hops**; the refusal appears as a notice.
 - Every hand-off, reply, and process start/stop is appended to
   `~/.local/state/pidors/events.jsonl`.
+
+## Preset teams
+
+`fictional_teams.yaml` ships ten fictional crews (House's diagnostic team,
+Bobby Axelrod's Axe Capital, The Bear's kitchen, Leverage, Ocean's Eleven,
+the Money Heist crew, the Rocinante, Serenity, the Shelby Company, Kaz
+Brekker's Crows). Each person becomes an agent whose prompt is built from
+their role, archetype, expertise, personality, quirks, motivation, speaking
+style, sample line, relationship to the leader and weaknesses, plus the
+team's setting, mission, dynamics and roster — so they know who to hand
+work to.
+
+```
+pidors team list                 # the catalogue
+pidors team load money_heist_crew
+pidors --team the_crows          # load, then start the TUI
+pidors team off
+```
+
+or inside the TUI: `/team` to list, `/team <id>` to load, `/team off` to
+remove. Loading writes one editable TOML per person into the project's
+`.agents/` (tracked in `.agents/.team`; loading another team replaces the
+previous one, and only files pidors generated). The leader may delegate;
+everyone has read-only tools. Your own teams go in
+`~/.config/pidors/teams/*.yaml` with the same schema (see `core/src/teams.rs`).
 
 ## Sessions
 

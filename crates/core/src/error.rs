@@ -30,6 +30,9 @@ pub enum Error {
     #[error("rpc response for `{command}` arrived without data")]
     RpcMissingData { command: String },
 
+    #[error("teams: {0}")]
+    Teams(String),
+
     #[error("hand-off refused: {0}")]
     Handoff(String),
 

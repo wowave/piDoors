@@ -29,6 +29,10 @@ pub const COMMANDS: &[(&str, &str)] = &[
         "/agents",
         "/agents [name]     edit or create an agent definition in $EDITOR",
     ),
+    (
+        "/team",
+        "/team [id]         list preset teams, or load one as this project's agents; /team off",
+    ),
     ("/reload", "/reload            re-read agent files"),
     ("/help", "/help              toggle this help"),
     ("/quit", "/quit              leave pidors"),
@@ -65,6 +69,14 @@ pub enum Effect {
     EditAgent {
         name: Option<String>,
     },
+    /// `/team`: list preset teams; `/team off`: remove the loaded one.
+    ListTeams,
+    /// `/team <id>`: load a preset team into this project.
+    LoadTeam {
+        id: String,
+    },
+    /// `/team off`.
+    UnloadTeam,
 }
 
 /// Scrolling state for one agent's chat.
@@ -385,6 +397,41 @@ impl App {
         }
     }
 
+    /// Show the preset-team catalogue in the selected agent's chat.
+    /// Entries are (id, title, leader, agent count, loaded?).
+    pub fn note_teams(&mut self, listing: Vec<(String, String, String, usize, bool)>) {
+        let name = self.selected_name().to_string();
+        if let Some(v) = self.views.get_mut(&name) {
+            v.transcript.notice(
+                Level::Info,
+                "Preset teams — /team <id> loads one as this project's agents (replacing a loaded team):",
+            );
+            for (id, title, leader, count, loaded) in listing {
+                v.transcript.notice(
+                    if loaded { Level::Warning } else { Level::Info },
+                    format!(
+                        "  {}{id}  —  {title}: {count} agents led by {leader}",
+                        if loaded { "● loaded  " } else { "" }
+                    ),
+                );
+            }
+        }
+    }
+
+    /// Show which agents a team load created.
+    pub fn note_team_loaded(&mut self, id: &str, names: &[String]) {
+        let name = self.selected_name().to_string();
+        if let Some(v) = self.views.get_mut(&name) {
+            v.transcript.notice(
+                Level::Info,
+                format!(
+                    "Loaded team {id}: {}. Switch to one with ↑/↓, or /to <agent> …",
+                    names.join(", ")
+                ),
+            );
+        }
+    }
+
     pub fn note_error(&mut self, agent: &str, msg: String) {
         if let Some(v) = self.views.get_mut(agent) {
             v.transcript.notice(Level::Error, msg.clone());
@@ -679,6 +726,14 @@ impl App {
                 self.views.get_mut(&name).expect("view").editor.clear();
                 Effect::EditAgent {
                     name: parts.next().map(String::from),
+                }
+            }
+            Some("/team") => {
+                self.views.get_mut(&name).expect("view").editor.clear();
+                match parts.next() {
+                    None => Effect::ListTeams,
+                    Some(id) if id == "off" || id == "none" => Effect::UnloadTeam,
+                    Some(id) => Effect::LoadTeam { id: id.to_string() },
                 }
             }
             Some(c) if c.starts_with('/') => {

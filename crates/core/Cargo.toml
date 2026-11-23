@@ -13,3 +13,4 @@ toml = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 tokio-stream = { version = "0.1", features = ["net"] }
+serde_yaml = "0.9"

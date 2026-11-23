@@ -12,7 +12,9 @@ pub mod eventlog;
 pub mod handoff;
 pub mod registry;
 pub mod rpc;
+pub mod teams;
 
 pub use error::{Error, Result};
 pub use handoff::Handoff;
 pub use registry::{AgentEvent, AgentStatus, Registry};
+pub use teams::TeamsFile;
