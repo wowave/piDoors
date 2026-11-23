@@ -256,7 +256,7 @@ fn registry_lists_builtins_sorted_and_validates() {
         .flatten()
         .map(String::as_str)
         .collect();
-    assert_eq!(tools, ["read", "grep", "find", "ls"]);
+    assert_eq!(tools, ["read", "grep", "find", "ls", "mcp__*"]);
 }
 
 #[test]

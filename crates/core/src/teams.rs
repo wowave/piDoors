@@ -30,8 +30,9 @@ use crate::{
     error::{Error, Result},
 };
 
-/// Tools preset team members get: they are personas, not engineers.
-pub const TEAM_AGENT_TOOLS: &[&str] = &["read", "grep", "find", "ls"];
+/// Tools preset team members get: no shell or edits (they are personas),
+/// but MCP tools such as web search stay available.
+pub const TEAM_AGENT_TOOLS: &[&str] = &["read", "grep", "find", "ls", "mcp__*"];
 /// Marker file recording which team a project currently has loaded.
 pub const TEAM_MARKER: &str = ".team";
 

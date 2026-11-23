@@ -85,8 +85,10 @@ pub fn builtin_agents() -> Vec<AgentDef> {
                      there is nothing significant, say so plainly."
                 .into(),
             model: None,
+            // Read-only and shell-less, but web search and other MCP tools
+            // (e.g. the Keenable server) stay available.
             tools: Some(
-                ["read", "grep", "find", "ls"]
+                ["read", "grep", "find", "ls", "mcp__*"]
                     .iter()
                     .map(|s| s.to_string())
                     .collect(),

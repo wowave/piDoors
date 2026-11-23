@@ -439,11 +439,11 @@ mod tests {
     fn builtins_map_to_flags() {
         let reviewer = crate::config::builtin_agents().remove(1);
         let args = pi_args(&reviewer, Path::new("."), Path::new("/s"));
-        assert!(args.contains(&"read,grep,find,ls".to_string()));
+        assert!(args.contains(&"read,grep,find,ls,mcp__*".to_string()));
         // can_delegate adds the extension tool to an explicit allowlist.
         let mut d = reviewer.clone();
         d.can_delegate = true;
         let a = pi_args(&d, Path::new("."), Path::new("/s"));
-        assert!(a.contains(&"read,grep,find,ls,delegate".to_string()));
+        assert!(a.contains(&"read,grep,find,ls,mcp__*,delegate".to_string()));
     }
 }

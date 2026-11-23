@@ -52,8 +52,15 @@ can_delegate = false             # may this agent hand work to others?
 ```
 
 Two agents are built in: `worker` (all tools, may delegate) and `reviewer`
-(read-only: `read,grep,find,ls`, enforced on the pi command line, cannot
-delegate).
+(read-only: `read,grep,find,ls` plus MCP tools, enforced on the pi command
+line, cannot delegate).
+
+**MCP tools and allowlists.** Agents inherit your pi MCP servers (web search,
+fetch, …) automatically. The one way to lose them is an explicit `tools`
+list: pi then hides everything not named. Keep them with the pattern
+`tools = ["read", "grep", "find", "mcp__*"]`, which is what `reviewer` and
+the preset teams use — shell-less and read-only, but still able to search
+the web. `worker` has no list, so it has everything.
 
 ## Use
 
