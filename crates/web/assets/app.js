@@ -43,7 +43,19 @@
       const li = document.createElement("li");
       li.dataset.name = a.name;
       if (a.name === state.selected) li.classList.add("selected");
-      const name = document.createElement("span"); name.className = "name"; name.textContent = a.name;
+      const name = document.createElement("span"); name.className = "name";
+      if (a.running) {
+        // A rotating triangular prism carrying the name on all three faces;
+        // hovering tilts it back and forth (see CSS).
+        const tilt = document.createElement("span"); tilt.className = "prism-tilt";
+        const prism = document.createElement("span"); prism.className = "prism";
+        for (let k = 0; k < 3; k++) {
+          const f = document.createElement("span"); f.className = "face"; f.textContent = a.name;
+          prism.appendChild(f);
+        }
+        const inner = document.createElement("span"); inner.className = "prism-tilt-inner";
+        inner.appendChild(prism); tilt.appendChild(inner); name.appendChild(tilt);
+      } else name.textContent = a.name;
       const badge = document.createElement("span");
       badge.className = "badge " + (a.unread ? "unread" : a.running ? "running" : "");
       badge.textContent = a.unread ? "●" : a.running ? "⟳" : "";
