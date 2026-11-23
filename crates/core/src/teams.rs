@@ -507,6 +507,8 @@ pub fn unload_team(project_root: &Path, team_id: &str) -> Result<Vec<String>> {
 }
 
 const HEADER: &str = "# pidors team agent";
+/// Model preset team agents are generated with; edit the file to change it.
+pub const TEAM_MODEL: &str = "zai-coding-cn/glm-5.4";
 
 /// TOML for a team agent, with a header that marks it as generated.
 fn toml_text(def: &AgentDef, team_id: &str) -> String {
@@ -519,16 +521,22 @@ fn toml_text(def: &AgentDef, team_id: &str) -> String {
         tools.push_str(&format!("\"{t}\""));
     }
     tools.push(']');
-    format!(
-        "{HEADER} team={team_id} — edit freely; `/team off` or loading another team removes files with this header.\n\
-         name = {}\n\
-         prompt = \"\"\"\n{}\n\"\"\"\n\
-         tools = {tools}\n\
-         can_delegate = {}\n",
-        toml_string(&def.name),
-        def.prompt.trim_end(),
-        def.can_delegate,
-    )
+    let mut out = String::new();
+    out.push_str(&format!(
+        "{HEADER} team={team_id} — edit freely; `/team off` or loading another team removes files with this header.\n"
+    ));
+    out.push_str(&format!("name = {}\n", toml_string(&def.name)));
+    out.push_str(&format!(
+        "model = \"{}\"\n",
+        def.model.as_deref().unwrap_or(TEAM_MODEL)
+    ));
+    out.push_str(&format!(
+        "prompt = \"\"\"\n{}\n\"\"\"\n",
+        def.prompt.trim_end()
+    ));
+    out.push_str(&format!("tools = {tools}\n"));
+    out.push_str(&format!("can_delegate = {}\n", def.can_delegate));
+    out
 }
 
 /// Escape a string for a TOML basic string / multiline block.
