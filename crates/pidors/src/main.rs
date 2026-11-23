@@ -1,0 +1,288 @@
+//! Milestone 1 front-end: a plain CLI that proves the core — spawn one agent,
+//! send a prompt, stream its events to stdout. The TUI (M2) replaces this as
+//! the default command; these stay as debugging aids.
+
+use std::path::PathBuf;
+
+use anyhow::{Context, Result, bail};
+use pidors_core::{Registry, registry::AgentEvent};
+use serde_json::Value;
+
+#[derive(Debug, Clone)]
+enum Cmd {
+    Agents,
+    Send {
+        agent: String,
+        message: String,
+        no_stream: bool,
+    },
+    Steer {
+        agent: String,
+        message: String,
+    },
+    Abort {
+        agent: String,
+    },
+    State {
+        agent: String,
+    },
+    Messages {
+        agent: String,
+    },
+}
+
+fn usage() -> &'static str {
+    "pidors — multi-agent orchestration on top of pi
+
+USAGE:
+    pidors agents                       List agents and their definitions
+    pidors send <agent> <message>       Prompt an agent and stream its run
+    pidors steer <agent> <message>      Steer a running agent
+    pidors abort <agent>                Abort an agent's run
+    pidors state <agent>                Print the agent's pi state as JSON
+    pidors messages <agent>             Print the agent's transcript as JSON
+
+OPTIONS:
+    -C, --cwd <dir>     Project root (default: current directory)
+    --no-stream         (send) return after the prompt is accepted
+    -h, --help          This help"
+}
+
+fn parse(args: &[String]) -> Result<(PathBuf, Cmd)> {
+    let mut cwd = std::env::current_dir()?;
+    let mut rest: Vec<String> = Vec::new();
+    let mut no_stream = false;
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "-C" | "--cwd" => {
+                cwd = PathBuf::from(it.next().context("--cwd needs a value")?);
+            }
+            "--no-stream" => no_stream = true,
+            "-h" | "--help" => {
+                println!("{}", usage());
+                std::process::exit(0);
+            }
+            _ => rest.push(a.clone()),
+        }
+    }
+    let cmd = match rest.as_slice() {
+        [c] if c == "agents" => Cmd::Agents,
+        [c, agent, message] if c == "send" || c == "steer" => {
+            if c == "send" {
+                Cmd::Send {
+                    agent: agent.clone(),
+                    message: message.clone(),
+                    no_stream,
+                }
+            } else {
+                Cmd::Steer {
+                    agent: agent.clone(),
+                    message: message.clone(),
+                }
+            }
+        }
+        [c, agent] if c == "abort" => Cmd::Abort {
+            agent: agent.clone(),
+        },
+        [c, agent] if c == "state" => Cmd::State {
+            agent: agent.clone(),
+        },
+        [c, agent] if c == "messages" => Cmd::Messages {
+            agent: agent.clone(),
+        },
+        _ => bail!("unknown command\n\n{}", usage()),
+    };
+    if !cwd.is_dir() {
+        bail!("project root {} is not a directory", cwd.display());
+    }
+    Ok((cwd, cmd))
+}
+
+fn main() -> Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let (cwd, cmd) = parse(&args)?;
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn")),
+        )
+        .with_writer(std::io::stderr)
+        .init();
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?
+        .block_on(run(cwd, cmd))
+}
+
+async fn run(cwd: PathBuf, cmd: Cmd) -> Result<()> {
+    let mut reg = Registry::load(&cwd).await.context("loading agents")?;
+    let result = match cmd {
+        Cmd::Agents => {
+            println!("pi {}", reg.pi_version());
+            for a in reg.agents() {
+                let tools = a
+                    .def
+                    .tools
+                    .as_ref()
+                    .map(|t| t.join(","))
+                    .unwrap_or_else(|| "all".into());
+                println!(
+                    "{:<10} {:<8} model={:<24} tools={} delegate={}",
+                    a.def.name,
+                    format!("{:?}", a.source).to_lowercase(),
+                    a.def.model.as_deref().unwrap_or("default"),
+                    tools,
+                    a.def.can_delegate
+                );
+            }
+            Ok(())
+        }
+        Cmd::Send {
+            agent,
+            message,
+            no_stream,
+        } => {
+            let d = reg.prompt(&agent, &message).await?;
+            eprintln!("→ {agent}: {d:?}");
+            if no_stream {
+                return Ok(());
+            }
+            stream_until_settled(&mut reg, &agent).await
+        }
+        Cmd::Steer { agent, message } => {
+            let d = reg.steer(&agent, &message).await?;
+            eprintln!("→ {agent}: {d:?}");
+            stream_until_settled(&mut reg, &agent).await
+        }
+        Cmd::Abort { agent } => {
+            reg.abort(&agent).await?;
+            eprintln!("aborted {agent}");
+            Ok(())
+        }
+        Cmd::State { agent } => {
+            let state = reg.refresh_state(&agent).await?;
+            println!("{}", serde_json::to_string_pretty(&state)?);
+            Ok(())
+        }
+        Cmd::Messages { agent } => {
+            let msgs = reg.messages(&agent).await?;
+            println!("{}", serde_json::to_string_pretty(&msgs)?);
+            Ok(())
+        }
+    };
+    reg.shutdown().await;
+    result
+}
+
+/// Print events for `agent` until pi reports it has settled.
+async fn stream_until_settled(reg: &mut Registry, agent: &str) -> Result<()> {
+    let mut rx = reg.events();
+    let mut in_run = false;
+    loop {
+        let ev = rx
+            .recv()
+            .await
+            .map_err(|e| anyhow::anyhow!("event bus: {e}"))?;
+        if ev.agent != agent {
+            continue;
+        }
+        reg.observe(&ev);
+        render(&ev);
+        match ev.event.kind.as_str() {
+            "agent_start" => in_run = true,
+            "agent_settled" if in_run => return Ok(()),
+            _ => {}
+        }
+    }
+}
+
+fn render(ev: &AgentEvent) {
+    let v = &ev.event.value;
+    match ev.event.kind.as_str() {
+        "message_start" => {
+            let role = v
+                .pointer("/message/role")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            if role == "assistant" {
+                println!();
+            }
+        }
+        "message_update" => {
+            if let Some(d) = v
+                .pointer("/assistantMessageEvent/delta")
+                .and_then(Value::as_str)
+            {
+                print!("{d}");
+                use std::io::Write;
+                let _ = std::io::stdout().flush();
+            }
+        }
+        "tool_execution_start" => {
+            let name = v.get("toolName").and_then(Value::as_str).unwrap_or("?");
+            let args = v.get("args").map(summarise_args).unwrap_or_default();
+            println!("\n  ⏳ {name} {args}");
+        }
+        "tool_execution_end" => {
+            let name = v.get("toolName").and_then(Value::as_str).unwrap_or("?");
+            let ms = v.get("durationMs").and_then(Value::as_u64).unwrap_or(0);
+            let err = v.get("isError").and_then(Value::as_bool).unwrap_or(false);
+            let status = if err { "error" } else { "ok" };
+            println!(
+                "  {} {name} — {status}, {ms} ms",
+                if err { "❌" } else { "✅" }
+            );
+        }
+        "message_end" => {
+            let role = v
+                .pointer("/message/role")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            if role == "assistant" {
+                println!();
+            }
+        }
+        "auto_retry_start" => {
+            let attempt = v.get("attempt").and_then(Value::as_u64).unwrap_or(0);
+            let msg = v.get("errorMessage").and_then(Value::as_str).unwrap_or("");
+            eprintln!("  (retry #{attempt}: {msg})");
+        }
+        "extension_error" => {
+            eprintln!(
+                "  (extension error: {})",
+                v.get("error").map(|v| v.to_string()).unwrap_or_default()
+            );
+        }
+        _ => {}
+    }
+}
+
+fn summarise_args(args: &Value) -> String {
+    match args {
+        Value::String(s) => format!("{:?}", truncate(s, 80)),
+        Value::Object(o) => {
+            let mut parts: Vec<String> = o
+                .iter()
+                .filter_map(|(k, v)| match v {
+                    Value::String(s) => Some(format!("{k}={:?}", truncate(s, 60))),
+                    Value::Number(n) => Some(format!("{k}={n}")),
+                    Value::Bool(b) => Some(format!("{k}={b}")),
+                    _ => None,
+                })
+                .collect();
+            parts.truncate(3);
+            parts.join(" ")
+        }
+        other => truncate(&other.to_string(), 80).to_string(),
+    }
+}
+
+fn truncate(s: &str, n: usize) -> &str {
+    if s.chars().count() <= n {
+        s
+    } else {
+        let end = s.char_indices().nth(n).map(|(i, _)| i).unwrap_or(s.len());
+        &s[..end]
+    }
+}

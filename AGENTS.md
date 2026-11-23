@@ -1,0 +1,54 @@
+# AGENTS.md — working on pidors
+
+Guidance for coding agents (and humans) changing this repository.
+
+## What this is
+
+pidors orchestrates several `pi --mode rpc` processes (one per agent) and
+presents them in a TUI: agent list left, chat right. `crates/core` is the
+whole system; every front-end is a thin shell over it.
+
+## Non-negotiable design rules
+
+1. **`core` is UI-agnostic.** No ratatui, crossterm, axum or platform types in
+   `crates/core`. Front-ends consume `Registry` and the event bus.
+2. **Only `core/src/rpc.rs` knows the pi wire format.** If the RPC protocol
+   changes, the change is confined there. Everything else uses
+   `RpcClient::request`, `RpcEvent`, and `Registry`.
+3. **Tool restrictions are enforced by process flags, never by prompts.**
+   `AgentDef.tools` becomes pi's `--tools` argument in `rpc::pi_args`.
+4. **Never hold a `std::sync::Mutex` across an `.await`.** It deadlocks
+   concurrent requests on a current-thread runtime (see the writer task in
+   `rpc.rs`). Use a task plus a channel, or `tokio::sync::Mutex`.
+5. **Events are not replayed.** Subscribe with `Registry::events()` *before*
+   sending a prompt. On `RecvError::Lagged`, re-fetch with
+   `Registry::messages()`.
+6. **Agents inherit `~/.pi` as-is.** Do not add a parallel config system for
+   extensions, MCP servers, skills or credentials. Agent files carry only:
+   `name`, `prompt`, `model`, `tools`, `cwd`, `can_delegate`, `isolated`.
+7. **Use the installed `pi`.** Check its major version at startup
+   (`rpc::check_pi_version`); do not pin or vendor it.
+
+## Testing
+
+- Unit tests live next to the code (`#[cfg(test)]`).
+- `crates/core/tests/fake_pi.rs` runs a fake pi as a child process (the test
+  binary re-executes itself with `PIDORS_FAKE_PI=1`). Extend the fake's
+  `match` when you need a new command; never make a test call a real model.
+- The fake writes to fd 1 directly because libtest captures `std::io::stdout`.
+- Real-model runs are manual smoke tests: `cargo run -- send worker "..."`.
+
+## Conventions
+
+- Rust 2024 edition, `cargo fmt` before committing, warnings are errors in
+  review.
+- Errors: `crate::error::Error` with thiserror; `anyhow` only in the binary.
+- Keep the CLI subcommands in `crates/pidors/src/main.rs` working; the TUI is
+  added as the default command, not by deleting them.
+
+## Milestones
+
+1. Core: spawn one agent, prompt it, stream events. **Done.**
+2. Two-pane TUI over `core`.
+3. `/to` hand-offs, unread markers, session resume.
+4. Web shell; mac app.

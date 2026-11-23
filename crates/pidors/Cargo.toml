@@ -1,0 +1,14 @@
+[package]
+name = "pidors"
+description = "Multi-agent system on top of pi: agent list on the left, chat on the right"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+pidors-core = { path = "../core" }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+anyhow = "1"
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
