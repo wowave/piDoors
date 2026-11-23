@@ -4,7 +4,7 @@
   const $ = (sel) => document.querySelector(sel);
   const el = {
     agents: $("#agents"), chat: $("#chat"), name: $("#chat-name"), state: $("#chat-state"),
-    usage: $("#chat-usage"), input: $("#input"), prompt: $("#prompt-label"), toast: $("#toast"),
+    usage: $("#chat-usage"), teamInfo: $("#team-info"), input: $("#input"), prompt: $("#prompt-label"), toast: $("#toast"),
     status: $("#statusbar"), counts: $("#counts"), version: $("#pi-version"),
     help: $("#help"), helpText: $("#help-text"), palette: $("#palette"), paletteInput: $("#palette-input"),
     paletteList: $("#palette-list"), teams: $("#teams"), teamList: $("#team-list"), suggest: $("#suggest"),
@@ -28,13 +28,22 @@
   function current() { return state.agents.find((a) => a.name === state.selected); }
 
   function setState(s) {
-    state.agents = s.agents; state.commands = s.commands; state.helpText = s.help;
+    state.agents = s.agents; state.commands = s.commands; state.helpText = s.help; state.team = s.team;
+    renderTeamInfo();
     el.version.textContent = "pi " + s.pi_version;
     el.helpText.textContent = s.help;
     if (!state.selected || !state.agents.some((a) => a.name === state.selected)) {
       state.selected = (state.agents[0] || {}).name || null;
     }
     renderSidebar(); renderHeader(); renderCounts();
+  }
+
+  function renderTeamInfo() {
+    const t = state.team;
+    if (!t) { el.teamInfo.classList.add("hidden"); el.teamInfo.textContent = ""; return; }
+    el.teamInfo.classList.remove("hidden");
+    el.teamInfo.innerHTML = `<b>${escapeHtml(t.title)}</b> · team ${escapeHtml(t.id)} · ${t.members} agents led by ${escapeHtml(t.leader)}${t.leader_alias ? ` (“${escapeHtml(t.leader_alias)}”)` : ""} — ${escapeHtml(t.mission)}`;
+    el.teamInfo.title = [t.kind && `${t.kind}${t.years ? `, ${t.years}` : ""}`, t.creators, t.setting, "", "How the team works: " + t.dynamics].filter(Boolean).join("\n");
   }
 
   function renderSidebar() {

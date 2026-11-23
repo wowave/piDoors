@@ -107,6 +107,7 @@ pub struct Registry {
     delegate_tx: mpsc::UnboundedSender<Incoming>,
     delegate_rx: Option<mpsc::UnboundedReceiver<Incoming>>,
     socket_task: Option<tokio::task::JoinHandle<()>>,
+    team: Option<crate::teams::Team>,
 }
 
 /// The pi extension that gives agents the `delegate` tool.
@@ -163,7 +164,14 @@ impl Registry {
             delegate_tx,
             delegate_rx: Some(delegate_rx),
             socket_task: None,
+            team: None,
         };
+        let team = crate::teams::loaded_team(project_root).and_then(|id| {
+            crate::TeamsFile::load_all()
+                .ok()
+                .and_then(|f| f.get(&id).cloned())
+        });
+        reg.team = team;
         let socket_path = delegate_socket::path_for(project_root);
         match delegate_socket::bind(&socket_path).await {
             Ok(listener) => {
@@ -202,6 +210,7 @@ impl Registry {
             delegate_tx,
             delegate_rx: Some(delegate_rx),
             socket_task: None,
+            team: None,
         }
     }
 
@@ -391,6 +400,11 @@ impl Registry {
     /// Answer a `delegate` socket request after its hand-off completed.
     pub fn answer_delegate(&self, incoming: Incoming, reply: DelegateReply) {
         let _ = incoming.answer.send(reply);
+    }
+
+    /// The preset team currently loaded in this project, if any.
+    pub fn current_team(&self) -> Option<&crate::teams::Team> {
+        self.team.as_ref()
     }
 
     pub fn project_root(&self) -> &Path {
@@ -702,6 +716,11 @@ impl Registry {
             }
         }
         self.agents.sort_by(|a, b| a.def.name.cmp(&b.def.name));
+        self.team = crate::teams::loaded_team(&self.project_root).and_then(|id| {
+            crate::TeamsFile::load_all()
+                .ok()
+                .and_then(|f| f.get(&id).cloned())
+        });
         removed
     }
 

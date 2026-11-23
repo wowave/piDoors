@@ -180,6 +180,8 @@ pub struct App {
     /// Final assistant text of the last completed run per agent; used as
     /// the reply to a hand-off.
     pub last_reply: HashMap<String, String>,
+    /// Title of the preset team loaded in this project, shown in the chat title.
+    pub team_title: Option<String>,
 }
 
 impl App {
@@ -213,6 +215,7 @@ impl App {
             toast: None,
             left_width: 28,
             last_reply: HashMap::new(),
+            team_title: None,
         }
     }
 

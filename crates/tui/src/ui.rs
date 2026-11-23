@@ -109,8 +109,14 @@ fn shorten_model(m: &str) -> String {
 fn draw_chat(app: &mut App, frame: &mut Frame<'_>, area: Rect, theme: &Theme) -> Option<String> {
     let name = app.selected_name().to_string();
     let row = app.rows[app.selected].clone();
+    let team = app
+        .team_title
+        .as_ref()
+        .map(|t| Span::styled(format!(" · {t} "), theme.muted))
+        .unwrap_or_default();
     let title = Line::from(vec![
         Span::styled(format!(" {name} "), theme.selected),
+        team,
         Span::styled(
             if row.running { " ⟳" } else { "" },
             theme.running.add_modifier(Modifier::SLOW_BLINK),

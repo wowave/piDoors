@@ -165,12 +165,16 @@ pub fn load_agents(project_root: &Path, global_dir: Option<&Path>) -> Vec<Loaded
         };
     };
 
-    for def in builtin_agents() {
-        upsert(LoadedAgent {
-            def,
-            source: Source::Builtin,
-            path: None,
-        });
+    // With a preset team loaded, the generic worker/reviewer step aside;
+    // `/team off` brings them back.
+    if crate::teams::loaded_team(project_root).is_none() {
+        for def in builtin_agents() {
+            upsert(LoadedAgent {
+                def,
+                source: Source::Builtin,
+                path: None,
+            });
+        }
     }
 
     let project_dir = project_root.join(".agents");

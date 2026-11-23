@@ -366,8 +366,17 @@ fn static_file(name: &'static str, ctype: &'static str) -> Response {
 // ---------------------------------------------------------------------- API
 
 async fn api_state(State(st): State<Arc<Shared>>) -> Json<Value> {
-    let pi_version = st.reg.lock().await.pi_version().to_string();
+    let reg = st.reg.lock().await;
+    let pi_version = reg.pi_version().to_string();
+    let team = reg.current_team().map(|t| json!({
+        "id": t.id, "title": if t.source.title.is_empty() { t.id.replace('_', " ") } else { t.source.title.clone() },
+        "kind": t.source.kind, "years": t.source.years, "creators": t.source.creators,
+        "setting": t.setting, "mission": t.mission, "dynamics": t.team_dynamics,
+        "leader": t.leader.name, "leader_alias": t.leader.alias, "members": t.members.len() + 1,
+    }));
+    drop(reg);
     Json(json!({
+        "team": team,
         "agents": *st.rows.lock().unwrap(),
         "commands": command::COMMANDS.iter().map(|(c, d)| json!({"command": c, "help": d})).collect::<Vec<_>>(),
         "keys": command::KEYS,

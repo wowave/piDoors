@@ -43,6 +43,7 @@ pub async fn run(cwd: PathBuf) -> Result<()> {
     let mut rx = reg.events();
     let mut delegate_rx = reg.delegate_requests();
     let mut app = App::new(reg.statuses(), Theme::detect());
+    app.team_title = team_title(&reg);
     if installed {
         app.toast("installed the delegate tool extension for agents that can_delegate");
     }
@@ -414,6 +415,16 @@ async fn perform(
 }
 
 /// Re-read agent definitions, keeping what each pane shows.
+fn team_title(reg: &Registry) -> Option<String> {
+    reg.current_team().map(|t| {
+        if t.source.title.is_empty() {
+            t.id.replace('_', " ")
+        } else {
+            t.source.title.clone()
+        }
+    })
+}
+
 fn reload(app: &mut App, reg: &mut Registry) {
     let removed = reg.reload();
     let theme = app.theme.clone();
@@ -434,6 +445,7 @@ fn reload(app: &mut App, reg: &mut Registry) {
     } else {
         format!("reloaded; removed {}", removed.join(", "))
     });
+    fresh.team_title = team_title(reg);
     *app = fresh;
 }
 

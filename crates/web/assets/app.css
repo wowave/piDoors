@@ -49,6 +49,9 @@ button.link:hover { text-decoration: underline; }
 #main { display: flex; flex-direction: column; min-width: 0; height: 100vh; overflow: hidden; }
 #chat-header { display: flex; align-items: baseline; gap: 12px; padding: 10px 20px; border-bottom: 1px solid var(--border); background: var(--bg); }
 #chat-header h1 { font-size: 16px; margin: 0; font-weight: 700; }
+#chat-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+#team-info { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 560px; }
+#team-info b { color: var(--fg); font-weight: 600; }
 #chat-state.running { color: var(--accent); }
 .spacer { flex: 1; }
 #chat-usage { font-variant-numeric: tabular-nums; }
