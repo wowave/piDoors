@@ -175,8 +175,9 @@ impl Theme {
             .collect()
     }
 
-    pub fn tool(&self, status: crate::transcript::ToolStatus) -> Style {
-        use crate::transcript::ToolStatus::*;
+    pub fn tool(&self, status: pidors_core::transcript::ToolStatus) -> Style {
+        use T::*;
+        use pidors_core::transcript::ToolStatus as T;
         let style = match status {
             Running => self.running,
             Ok => self.muted,
@@ -186,8 +187,9 @@ impl Theme {
         Style::default().patch(style)
     }
 
-    pub fn notice(&self, level: crate::transcript::Level) -> Style {
-        use crate::transcript::Level::*;
+    pub fn notice(&self, level: pidors_core::transcript::Level) -> Style {
+        use L::*;
+        use pidors_core::transcript::Level as L;
         match level {
             Info => self.accent,
             Warning => self.warning,

@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 pidors-core = { path = "../core" }
 pidors-tui = { path = "../tui" }
+pidors-web = { path = "../web" }
 tokio = { workspace = true }
 serde_json = { workspace = true }
 anyhow = "1"

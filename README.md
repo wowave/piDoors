@@ -5,7 +5,7 @@ agents you talk to individually, which can hand work to each other. The
 interface is a terminal UI with the **agent list on the left** and the
 **selected agent's chat on the right**.
 
-> Status: **Milestone 3** — MVP complete: TUI, `/to` hand-offs, the agents' `delegate` tool, session resume, event log.
+> Status: MVP complete — TUI **and web GUI**, `/to` hand-offs, the agents' `delegate` tool, session resume, event log, preset teams.
 
 ## How it works
 
@@ -59,8 +59,17 @@ delegate).
 
 ```sh
 cd your-project
-pidors                           # the TUI
+pidors                           # the TUI: agent list left, chat right
+pidors gui                       # the same layout in your browser (http://127.0.0.1:7373)
+pidors --team money_heist_crew   # preload a team, then start the TUI
 ```
+
+The web GUI (`pidors gui [--port N] [--no-open]`) has the same model as the
+TUI — agents on the left, the selected agent's chat on the right, slash
+commands in the input — plus Markdown chat, click-to-expand tool calls,
+unread badges, a command palette (`Ctrl+K`) and a teams dialog. It is a
+static page served from `127.0.0.1` with one server-sent-events stream;
+the planned mac app loads the very same page in a native webview.
 
 | Key | Does |
 |---|---|
@@ -165,7 +174,7 @@ No test needs a model call. `crates/core/tests/fake_pi.rs` contains a fake
 | `crates/core` | Agent definitions, registry, pi RPC client. UI-agnostic. |
 | `crates/tui` | ratatui front-end: transcript model, app state, drawing, event loop. |
 | `crates/pidors` | Binary: TUI by default, plus the debugging CLI subcommands. |
-| `crates/web` (planned) | Thin web shell over `core`. |
+| `crates/web` | Web GUI: static page + JSON API + SSE over `core`. |
 | mac app (planned) | Thin native shell over `core`. |
 
 See `ROADMAP.md` for what is deliberately not built yet.

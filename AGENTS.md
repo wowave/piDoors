@@ -10,7 +10,7 @@ whole system; every front-end is a thin shell over it.
 
 ## Non-negotiable design rules
 
-1. **`core` is UI-agnostic.** No ratatui, crossterm, axum or platform types in
+1. **`core` is UI-agnostic.** `core::transcript` (events → blocks) and `core::command` (input line → command) are shared by the TUI and the web GUI; keep shells to rendering and I/O. No ratatui, crossterm, axum or platform types in
    `crates/core`. Front-ends consume `Registry` and the event bus.
 2. **Only `core/src/rpc.rs` knows the pi wire format.** If the RPC protocol
    changes, the change is confined there. Everything else uses
@@ -48,7 +48,8 @@ whole system; every front-end is a thin shell over it.
     `AgentDef`s and writes them to `<project>/.agents/`; nothing about a team
     is special after that. An explicit `tools` allowlist must name `delegate`
     too (see `rpc::pi_args`), otherwise pi hides the extension tool.
-13. **Use the installed `pi`.** Check its major version at startup
+13. **Never call a function that locks the registry while holding the lock.** tokio's mutex is not reentrant; the web GUI's `send_prompt` deadlocked on exactly this once.
+14. **Use the installed `pi`.** Check its major version at startup
    (`rpc::check_pi_version`); do not pin or vendor it.
 
 ## Testing

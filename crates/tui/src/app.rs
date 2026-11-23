@@ -5,14 +5,16 @@
 use std::collections::HashMap;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use pidors_core::AgentEvent;
+use pidors_core::{
+    AgentEvent,
+    transcript::{Block, Level, Transcript},
+};
 use ratatui::text::Line;
 use serde_json::Value;
 
 use crate::{
     input::{Action, Editor},
     theme::Theme,
-    transcript::{Block, Level, Transcript},
 };
 
 /// Slash commands the input accepts.
@@ -125,7 +127,7 @@ impl AgentView {
             let ls = match cache.get(&i) {
                 Some((b, w, l)) if *b == *block && *w == width => l.clone(),
                 _ => {
-                    let l = block.render(width, theme);
+                    let l = crate::render::render(block, width, theme);
                     cache.insert(i, (block.clone(), width, l.clone()));
                     l
                 }
@@ -778,7 +780,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::transcript::ToolStatus;
+    use pidors_core::transcript::ToolStatus;
     use pidors_core::{AgentStatus, config::Source};
 
     fn status(name: &str) -> AgentStatus {

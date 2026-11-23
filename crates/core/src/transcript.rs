@@ -1,18 +1,18 @@
-//! Turning pi events into what the chat pane shows.
+//! Turning pi events into what a chat view shows.
 //!
 //! Every agent keeps a [`Transcript`]: an ordered list of [`Block`]s. Events
 //! are folded into blocks incrementally so text streams in token by token;
 //! `message_end` replaces the streamed content with pi's authoritative copy.
+//! Pure data: the TUI and the web GUI both render these blocks their own way.
 
 use std::collections::HashMap;
 
-use ratatui::text::Line;
+use serde::Serialize;
 use serde_json::Value;
 
-use crate::theme::Theme;
-
 /// Status of a tool call.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ToolStatus {
     Running,
     Ok,
@@ -32,7 +32,8 @@ impl ToolStatus {
 }
 
 /// Severity of a system notice (hand-offs, errors, retries).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Level {
     Info,
     Warning,
@@ -40,7 +41,8 @@ pub enum Level {
 }
 
 /// One displayable item in the chat pane.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
 pub enum Block {
     /// What the user typed.
     User { text: String },
@@ -62,104 +64,6 @@ pub enum Block {
     Notice { level: Level, text: String },
 }
 
-impl Block {
-    /// Height in terminal rows at the given width, including the blank row
-    /// after each block.
-    pub fn height(&self, width: u16, theme: &Theme) -> usize {
-        self.render(width, theme).len() + 1
-    }
-
-    /// Render into styled lines.
-    pub fn render<'a>(&self, width: u16, theme: &Theme) -> Vec<Line<'a>> {
-        let width = width.max(8) as usize;
-        match self {
-            Block::User { text } => {
-                let mut lines = Vec::new();
-                for (i, para) in text.split('\n').enumerate() {
-                    let wrapped = wrap(para, width.saturating_sub(2));
-                    for (j, l) in wrapped.into_iter().enumerate() {
-                        let prefix = if i == 0 && j == 0 { "▸ " } else { "  " };
-                        lines.push(Line::styled(format!("{prefix}{l}"), theme.user));
-                    }
-                }
-                lines
-            }
-            Block::Assistant { text, streaming } => {
-                let mut text = text.clone();
-                if *streaming {
-                    text.push('▌');
-                }
-                theme.markdown(&text, width)
-            }
-            Block::Thinking { text } if text.trim().is_empty() => Vec::new(),
-            Block::Thinking { text } => {
-                let first = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
-                let budget = width.saturating_sub("  ∙ thinking: ".len());
-                let ell = if has_more_width(first, budget) {
-                    "…"
-                } else {
-                    ""
-                };
-                vec![Line::styled(
-                    format!(
-                        "  ∙ thinking: {}{ell}",
-                        cut_to_width(first, budget.saturating_sub(ell.len()))
-                    ),
-                    theme.muted,
-                )]
-            }
-            Block::Tool {
-                name,
-                args,
-                status,
-                duration_ms,
-                result,
-                expanded,
-                ..
-            } => {
-                let mut head = format!("  {} {name}", status.glyph());
-                if !args.is_empty() {
-                    head.push(' ');
-                    head.push_str(truncate(
-                        args,
-                        width.saturating_sub(head.chars().count() + 2),
-                    ));
-                }
-                if let Some(ms) = duration_ms {
-                    head.push_str(&format!(" — {}", theme.duration(*ms)));
-                }
-                let mut lines = vec![Line::styled(head, theme.tool(*status))];
-                if *expanded && !result.is_empty() {
-                    let cap = 40;
-                    for l in result.lines().take(cap) {
-                        for w in wrap(l, width.saturating_sub(6)) {
-                            lines.push(Line::styled(format!("      {w}"), theme.muted));
-                        }
-                    }
-                    let total = result.lines().count();
-                    if total > cap {
-                        lines.push(Line::styled(
-                            format!("      … {} more lines", total - cap),
-                            theme.muted,
-                        ));
-                    }
-                }
-                lines
-            }
-            Block::Notice { level, text } => {
-                let style = theme.notice(*level);
-                let mut lines = Vec::new();
-                for l in text.lines() {
-                    for w in wrap(l, width.saturating_sub(6)) {
-                        lines.push(Line::styled(format!("  ┆ {w}"), style));
-                    }
-                }
-                lines
-            }
-        }
-    }
-}
-
 /// Ordered blocks for one agent plus a lookup from tool-call id to block.
 #[derive(Debug, Default)]
 pub struct Transcript {
@@ -167,6 +71,9 @@ pub struct Transcript {
     tool_index: HashMap<String, usize>,
     /// Index of the assistant block currently streaming, if any.
     streaming: Option<usize>,
+    /// Final text of the last finished assistant message: the reply to a
+    /// hand-off.
+    pub last_reply: Option<String>,
 }
 
 impl Transcript {
@@ -277,6 +184,23 @@ impl Transcript {
             }
             "message_end" => {
                 let msg = ev.get("message");
+                if role(msg) == Some("assistant") {
+                    let text = msg
+                        .and_then(|m| m.get("content"))
+                        .and_then(Value::as_array)
+                        .map(|parts| {
+                            parts
+                                .iter()
+                                .filter(|p| p.get("type").and_then(Value::as_str) == Some("text"))
+                                .filter_map(|p| p.get("text").and_then(Value::as_str))
+                                .collect::<Vec<_>>()
+                                .join("\n")
+                        })
+                        .unwrap_or_default();
+                    if !text.trim().is_empty() {
+                        self.last_reply = Some(text);
+                    }
+                }
                 match role(msg) {
                     Some("assistant") => {
                         // Replace streamed blocks for this message with authoritative content.
@@ -339,8 +263,12 @@ impl Transcript {
                             .map(content_text)
                             .unwrap_or_default();
                         // Skip empty tool-result-only user messages; their
-                        // results are shown on the tool blocks.
-                        if !text.trim().is_empty() {
+                        // results are shown on the tool blocks. A shell may
+                        // have shown the user's line already (the web GUI
+                        // does, for immediacy); the echo must not duplicate it.
+                        if !text.trim().is_empty()
+                            && !matches!(self.blocks.last(), Some(Block::User { text: t }) if *t == text)
+                        {
                             self.push(Block::User { text });
                         }
                     }
@@ -658,14 +586,6 @@ pub fn wrap(text: &str, width: usize) -> Vec<String> {
         out.push(line);
     }
     out
-}
-
-fn cut_to_width(s: &str, width: usize) -> &str {
-    &s[..cut_at_width(s, width)]
-}
-
-fn has_more_width(s: &str, width: usize) -> bool {
-    unicode_width::UnicodeWidthStr::width(s) > width
 }
 
 fn cut_at_width(s: &str, width: usize) -> usize {

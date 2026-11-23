@@ -3,8 +3,8 @@
 
 pub mod app;
 pub mod input;
+pub mod render;
 pub mod run;
 pub mod terminal;
 pub mod theme;
-pub mod transcript;
 pub mod ui;

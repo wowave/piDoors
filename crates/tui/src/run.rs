@@ -9,6 +9,7 @@ use futures_lite::StreamExt;
 use pidors_core::{
     AgentEvent, Registry,
     delegate_socket::{DelegateReply, Incoming},
+    transcript::{Level, Transcript},
 };
 use tokio::sync::{broadcast, mpsc};
 
@@ -16,7 +17,6 @@ use crate::{
     app::{App, Effect},
     terminal::{self, Term},
     theme::Theme,
-    transcript::{Level, Transcript},
     ui,
 };
 

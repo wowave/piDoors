@@ -5,6 +5,7 @@
 //! crate is UI-agnostic; the TUI, the web GUI and the mac app are all thin
 //! shells over it.
 
+pub mod command;
 pub mod config;
 pub mod delegate_socket;
 pub mod error;
@@ -13,6 +14,7 @@ pub mod handoff;
 pub mod registry;
 pub mod rpc;
 pub mod teams;
+pub mod transcript;
 
 pub use error::{Error, Result};
 pub use handoff::Handoff;

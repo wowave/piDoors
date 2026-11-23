@@ -39,6 +39,10 @@ enum Cmd {
         id: String,
     },
     TeamOff,
+    Gui {
+        port: u16,
+        open: bool,
+    },
 }
 
 fn usage() -> &'static str {
@@ -47,6 +51,7 @@ fn usage() -> &'static str {
 USAGE:
     pidors                              Start the TUI (default)
     pidors tui                          Same as above
+    pidors gui [--port N] [--no-open]  Web GUI in your browser (default port 7373)
     pidors agents                       List agents and their definitions
     pidors send <agent> <message>       Prompt an agent and stream its run
     pidors steer <agent> <message>      Steer a running agent
@@ -71,9 +76,13 @@ fn parse(args: &[String]) -> Result<(PathBuf, Cmd)> {
     let mut rest: Vec<String> = Vec::new();
     let mut no_stream = false;
     let mut team: Option<String> = None;
+    let mut port: u16 = 7373;
+    let mut open = true;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
+            "--port" => port = it.next().context("--port needs a number")?.parse()?,
+            "--no-open" => open = false,
             "--team" => team = Some(it.next().context("--team needs an id")?.clone()),
             "-C" | "--cwd" => {
                 cwd = PathBuf::from(it.next().context("--cwd needs a value")?);
@@ -95,6 +104,7 @@ fn parse(args: &[String]) -> Result<(PathBuf, Cmd)> {
         [c, sub] if c == "team" && (sub == "off" || sub == "none") => Cmd::TeamOff,
         [c, sub, id] if c == "team" && sub == "load" => Cmd::TeamLoad { id: id.clone() },
         [c, id] if c == "team" => Cmd::TeamLoad { id: id.clone() },
+        [c] if c == "gui" => Cmd::Gui { port, open },
         [] => Cmd::Tui,
         [c] if c == "tui" => Cmd::Tui,
         [c] if c == "agents" => Cmd::Agents,
@@ -141,6 +151,27 @@ fn main() -> Result<()> {
         eprintln!("pidors --team {id}: {e}");
         std::process::exit(1);
     }
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+    if let Cmd::Gui { port, open } = cmd {
+        // A GUI: logs go to a file, not the terminal the server was started from.
+        let log_dir = pidors_core::config::state_dir().join("logs");
+        let _ = std::fs::create_dir_all(&log_dir);
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log_dir.join("pidors.log"))
+            .expect("open pidors.log");
+        tracing_subscriber::fmt()
+            .with_env_filter(
+                tracing_subscriber::EnvFilter::try_from_default_env()
+                    .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+            )
+            .with_writer(move || file.try_clone().expect("clone log"))
+            .init();
+        return rt.block_on(pidors_web::run(cwd, pidors_web::Options { port, open }));
+    }
     if matches!(cmd, Cmd::Tui | Cmd::TeamLoadThenTui { .. }) {
         // The TUI owns the terminal: logs go to a file, never stderr.
         let log_dir = pidors_core::config::state_dir().join("logs");
@@ -157,10 +188,7 @@ fn main() -> Result<()> {
             )
             .with_writer(move || file.try_clone().expect("clone log"))
             .init();
-        return tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()?
-            .block_on(pidors_tui::run::run(cwd));
+        return rt.block_on(pidors_tui::run::run(cwd));
     }
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -178,7 +206,7 @@ fn main() -> Result<()> {
 async fn run(cwd: PathBuf, cmd: Cmd) -> Result<()> {
     let mut reg = Registry::load(&cwd).await.context("loading agents")?;
     let result = match cmd {
-        Cmd::Tui | Cmd::TeamLoadThenTui { .. } => unreachable!(),
+        Cmd::Tui | Cmd::TeamLoadThenTui { .. } | Cmd::Gui { .. } => unreachable!(),
         Cmd::TeamList => {
             println!("pi {}", reg.pi_version());
             let teams = pidors_core::TeamsFile::load_all()?;

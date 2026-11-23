@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pidors</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/marked.min.js" defer></script>
+<script src="/app.js" defer></script>
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <header class="brand">
+      <span class="logo">pidors</span>
+      <span class="muted" id="pi-version"></span>
+    </header>
+    <ul id="agents" aria-label="Agents"></ul>
+    <footer class="sidebar-footer">
+      <button id="btn-teams" class="link" title="/team">teams</button>
+      <button id="btn-help" class="link" title="/help (Ctrl+K)">help</button>
+      <span class="muted" id="counts"></span>
+    </footer>
+  </aside>
+
+  <main id="main">
+    <header id="chat-header">
+      <h1 id="chat-name">—</h1>
+      <span id="chat-state" class="muted"></span>
+      <span class="spacer"></span>
+      <span id="chat-usage" class="muted"></span>
+    </header>
+    <section id="chat" aria-live="polite"></section>
+    <div id="toast" class="hidden"></div>
+    <form id="composer">
+      <span id="prompt-label" class="prompt-label"></span>
+      <textarea id="input" rows="1" placeholder="Message — Enter to send, Shift+Enter for a new line, /help" autocomplete="off" spellcheck="false"></textarea>
+    </form>
+    <footer id="statusbar" class="muted"></footer>
+  </main>
+</div>
+
+<dialog id="help">
+  <header><h2>pidors</h2><button id="help-close" class="link">close · Esc</button></header>
+  <pre id="help-text"></pre>
+</dialog>
+
+<dialog id="palette">
+  <input id="palette-input" placeholder="Type a command… (Esc to close)" autocomplete="off">
+  <ul id="palette-list"></ul>
+</dialog>
+
+<dialog id="teams">
+  <header><h2>Preset teams</h2><button id="teams-close" class="link">close · Esc</button></header>
+  <p class="muted">Loading a team writes its agents into <code>.agents/</code> in this project and replaces the team currently loaded.</p>
+  <ul id="team-list"></ul>
+</dialog>
+</body>
+</html>

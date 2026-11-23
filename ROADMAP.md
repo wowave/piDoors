@@ -28,8 +28,8 @@ TUI is in daily use.
 ## Later
 
 - `isolated = true`: one git worktree per agent so parallel edits never collide.
-- `crates/web`: axum + server-sent events, same `core`, no separate logic.
-- mac app: native shell over the same `core` (the Rust "rewrite" is only the shell).
+- [x] `crates/web`: axum + server-sent events, same `core`, no separate logic.
+- mac app: Tauri webview around the web GUI's page (already served by `crates/web`), plus a native menu; no new logic.
 - Budgets / cost caps per agent.
 - Agent-to-agent negotiation beyond a single hand-off.
 - Mouse support in the TUI.
