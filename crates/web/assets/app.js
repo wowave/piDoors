@@ -37,43 +37,64 @@
     renderSidebar(); renderHeader(); renderCounts();
   }
 
-  function renderSidebar() {
-    el.agents.innerHTML = "";
-    for (const a of state.agents) {
-      const li = document.createElement("li");
-      li.dataset.name = a.name;
-      if (a.name === state.selected) li.classList.add("selected");
-      const name = document.createElement("span"); name.className = "name";
-      if (a.running) {
-        // A rotating triangular prism carrying the name on all three faces;
-        // hovering tilts it back and forth (see CSS).
-        const tilt = document.createElement("span"); tilt.className = "prism-tilt";
-        const prism = document.createElement("span"); prism.className = "prism";
-        for (let k = 0; k < 3; k++) {
-          const f = document.createElement("span"); f.className = "face"; f.textContent = a.name;
-          prism.appendChild(f);
-        }
-        const inner = document.createElement("span"); inner.className = "prism-tilt-inner";
-        inner.appendChild(prism); tilt.appendChild(inner); name.appendChild(tilt);
-      } else name.textContent = a.name;
-      const badge = document.createElement("span");
-      badge.className = "badge " + (a.unread ? "unread" : a.running ? "running" : "");
-      badge.textContent = a.unread ? "●" : a.running ? "⟳" : "";
-      const meta = document.createElement("span"); meta.className = "meta";
-      meta.textContent = shortModel(a.model) + (a.total_tokens ? " · " + compact(a.total_tokens) : "");
-      li.append(name, badge, meta);
-      li.onclick = () => select(a.name);
-      el.agents.appendChild(li);
+  /** A triangular prism carrying `text` on all three faces (see CSS). */
+  function makePrism(text) {
+    const tilt = document.createElement("span"); tilt.className = "prism-tilt";
+    const inner = document.createElement("span"); inner.className = "prism-tilt-inner";
+    const prism = document.createElement("span"); prism.className = "prism";
+    for (let k = 0; k < 3; k++) {
+      const f = document.createElement("span"); f.className = "face"; f.textContent = text;
+      prism.appendChild(f);
     }
+    inner.appendChild(prism); tilt.appendChild(inner);
+    return tilt;
+  }
+
+  /** Show `text`, or a spinning prism of it when `running`. Only touches the DOM
+   *  when the mode changes, so the animation never restarts mid-spin. */
+  function setNameWithPrism(slot, text, running) {
+    const hasPrism = slot.firstElementChild?.classList.contains("prism-tilt") ?? false;
+    if (running && !hasPrism) { slot.replaceChildren(makePrism(text)); }
+    else if (!running && hasPrism) slot.textContent = text;
+    else if (!running && slot.textContent !== text) slot.textContent = text;
+  }
+
+  function renderSidebar() {
+    // Diff against the existing list: reorder/add/remove only what changed.
+    const byName = new Map([...el.agents.children].map((li) => [li.dataset.name, li]));
+    state.agents.forEach((a, i) => {
+      let li = byName.get(a.name);
+      if (!li) {
+        li = document.createElement("li"); li.dataset.name = a.name;
+        li.append(Object.assign(document.createElement("span"), { className: "name" }),
+                  Object.assign(document.createElement("span"), { className: "badge" }),
+                  Object.assign(document.createElement("span"), { className: "meta" }));
+        li.onclick = () => select(a.name);
+        byName.delete(a.name);
+      }
+      if (el.agents.children[i] !== li) el.agents.insertBefore(li, el.agents.children[i] ?? null);
+      li.classList.toggle("selected", a.name === state.selected);
+      setNameWithPrism(li.querySelector(".name"), a.name, a.running);
+      const badge = li.querySelector(".badge");
+      const cls = "badge " + (a.unread ? "unread" : a.running ? "running" : "");
+      const txt = a.unread ? "●" : a.running ? "⟳" : "";
+      if (badge.className !== cls) badge.className = cls;
+      if (badge.textContent !== txt) badge.textContent = txt;
+      const meta = shortModel(a.model) + (a.total_tokens ? " · " + compact(a.total_tokens) : "");
+      if (li.querySelector(".meta").textContent !== meta) li.querySelector(".meta").textContent = meta;
+    });
+    for (const stale of byName.values()) stale.remove();
   }
 
   function renderHeader() {
     const a = current();
     if (!a) { el.name.textContent = "—"; el.prompt.textContent = ""; return; }
-    el.name.textContent = a.name;
-    el.state.textContent = a.running ? "⟳ running" : a.started ? "idle" : "not started";
-    el.state.className = a.running ? "running" : "muted";
-    el.state.id = "chat-state";
+    el.name.classList.toggle("running", !!a.running);
+    setNameWithPrism(el.name, a.name, a.running);
+    const stateText = a.running ? "⟳ running" : a.started ? "idle" : "not started";
+    if (el.state.textContent !== stateText) el.state.textContent = stateText;
+    const stateCls = a.running ? "running" : "muted";
+    if (el.state.className !== stateCls) el.state.className = stateCls;
     let usage = shortModel(a.model || "default");
     if (a.total_tokens) {
       usage += ` · ${a.total_tokens.toLocaleString()} tokens`;
