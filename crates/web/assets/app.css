@@ -28,11 +28,11 @@ button.link:hover { text-decoration: underline; }
 .logo { font-weight: 700; letter-spacing: 0.02em; }
 .brand .muted { font-size: 12px; }
 #agents { list-style: none; margin: 0; padding: 4px 6px; flex: 1; min-height: 0; overflow-y: auto; }
-#agents li { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 7px 8px; border-radius: 8px; cursor: pointer; margin-bottom: 2px; }
+#agents li { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 7px 10px 7px 18px; border-radius: 8px; cursor: pointer; margin-bottom: 2px; }
 #agents li:hover { background: var(--sel); }
 #agents li.selected { background: var(--sel); outline: 1px solid var(--border); }
 #agents .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#agents .meta { grid-column: 1 / -1; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#agents .meta { padding-left: 2px; grid-column: 1 / -1; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* running agent: name on a rotating triangular prism, tilting on hover */
 #agents .prism-tilt { display: inline-block; perspective: 260px; }
 #agents .prism-tilt-inner { display: inline-block; transform-style: preserve-3d; }
