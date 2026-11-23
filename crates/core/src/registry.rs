@@ -49,6 +49,8 @@ pub struct AgentStatus {
     pub cost_usd: Option<f64>,
     pub session_file: Option<String>,
     pub unread: bool,
+    /// Whether the agent may hand work to others (from its definition).
+    pub can_delegate: bool,
 }
 
 /// One agent and its process.
@@ -73,6 +75,7 @@ impl Agent {
             cost_usd: None,
             session_file: None,
             unread: false,
+            can_delegate: la.def.can_delegate,
         };
         Self {
             def: la.def,
@@ -178,7 +181,18 @@ impl Registry {
         std::fs::create_dir_all(&session_dir)?;
         let args = pi_args(&agent.def, &project_root, &session_dir);
         let cwd = agent_cwd(&agent.def, &project_root);
-        let client = RpcClient::spawn(name, &args, &cwd).await?;
+        let stderr_log = crate::config::state_dir()
+            .join("logs")
+            .join(format!("{name}.log"));
+        let client = RpcClient::spawn_opts(
+            &crate::rpc::pi_binary(),
+            name,
+            &args,
+            &cwd,
+            &[],
+            Some(&stderr_log),
+        )
+        .await?;
         let mut rx = client.events();
         let agent_name = name.to_string();
         tokio::spawn(async move {
@@ -332,6 +346,65 @@ impl Registry {
             "tool_execution_start" | "tool_execution_update" | "tool_execution_end" => {}
             _ => {}
         }
+    }
+
+    /// Start a fresh session for an agent.
+    pub async fn new_session(&mut self, name: &str) -> Result<()> {
+        self.ensure_started(name).await?;
+        let agent = self.get_mut(name)?;
+        agent
+            .client
+            .as_ref()
+            .expect("started")
+            .request("new_session", json!({}))
+            .await?;
+        agent.status.running = false;
+        agent.status.total_tokens = None;
+        agent.status.cost_usd = None;
+        Ok(())
+    }
+
+    /// Send a record that expects no response to every started agent
+    /// (extension-UI answers). Unknown ids are ignored by pi.
+    pub async fn broadcast_notify(&self, value: Value) {
+        for a in &self.agents {
+            if let Some(c) = &a.client
+                && c.is_alive()
+            {
+                let _ = c.notify(value.clone()).await;
+            }
+        }
+    }
+
+    /// Re-read agent definitions. Idle agents pick up their new definition
+    /// immediately; running agents keep the definition they started with until
+    /// pidors restarts. Removed agents are stopped. Returns removed names.
+    pub fn reload(&mut self) -> Vec<String> {
+        let global = crate::config::global_config_dir().join("agents");
+        let fresh = crate::config::load_agents(&self.project_root, Some(&global));
+        let mut removed = Vec::new();
+        self.agents.retain(|a| {
+            let keep = fresh.iter().any(|f| f.def.name == a.def.name);
+            if !keep {
+                removed.push(a.def.name.clone());
+            }
+            keep
+        });
+        for la in fresh {
+            match self.agents.iter_mut().find(|a| a.def.name == la.def.name) {
+                Some(existing) => {
+                    existing.status.can_delegate = la.def.can_delegate;
+                    if existing.client.is_none() {
+                        let mut fresh_agent = Agent::new(la);
+                        fresh_agent.status.started = false;
+                        *existing = fresh_agent;
+                    }
+                }
+                None => self.agents.push(Agent::new(la)),
+            }
+        }
+        self.agents.sort_by(|a, b| a.def.name.cmp(&b.def.name));
+        removed
     }
 
     /// Stop every process.

@@ -8,7 +8,7 @@ TUI is in daily use.
 
 - [x] **M1 — Core.** Agent files, registry, pi RPC client, debugging CLI,
   fake-pi integration tests.
-- [ ] **M2 — TUI.** 30/70 split (agent list left, chat right). Markdown chat,
+- [x] **M2 — TUI.** 30/70 split (agent list left, chat right). Markdown chat,
   one-line collapsible tool calls, streaming cursor, `PgUp/PgDn` scrollback
   that auto-follows only at the bottom, footer with model / tokens / context %.
   Left pane: name, running state, model, unread marker; `↑/↓` or `h/l` to

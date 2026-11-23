@@ -160,14 +160,44 @@ impl RpcClient {
         cwd: &Path,
         env: &[(&str, &str)],
     ) -> Result<Self> {
+        Self::spawn_opts(bin, label, args, cwd, env, None).await
+    }
+
+    /// `spawn_with_env` plus a file that receives the child's stderr. The TUI
+    /// uses this so pi diagnostics never land on the screen.
+    pub async fn spawn_opts(
+        bin: &str,
+        label: &str,
+        args: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+        stderr_path: Option<&Path>,
+    ) -> Result<Self> {
         let display = format!("{bin} {}", args.join(" "));
+        let stderr = match stderr_path {
+            Some(p) => {
+                if let Some(dir) = p.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                let f = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(p)
+                    .map_err(|e| Error::PiSpawn {
+                        command: format!("open log {}", p.display()),
+                        source: e,
+                    })?;
+                Stdio::from(f)
+            }
+            None => Stdio::inherit(),
+        };
         let mut command = Command::new(bin);
         command
             .args(args)
             .current_dir(cwd)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
+            .stderr(stderr)
             .kill_on_drop(true);
         for (k, v) in env {
             command.env(k, v);
@@ -225,6 +255,15 @@ impl RpcClient {
             reader,
             closed,
         })
+    }
+
+    /// Send a record that expects no response (extension-UI answers).
+    pub async fn notify(&self, value: Value) -> Result<()> {
+        let line = serde_json::to_string(&value)?;
+        if self.writer.send(line).is_err() {
+            return Err(not_running());
+        }
+        Ok(())
     }
 
     /// Subscribe to events. Every subscriber sees every event from the moment

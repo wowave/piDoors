@@ -26,7 +26,15 @@ whole system; every front-end is a thin shell over it.
 6. **Agents inherit `~/.pi` as-is.** Do not add a parallel config system for
    extensions, MCP servers, skills or credentials. Agent files carry only:
    `name`, `prompt`, `model`, `tools`, `cwd`, `can_delegate`, `isolated`.
-7. **Use the installed `pi`.** Check its major version at startup
+7. **The TUI never does async work in `App`.** `App` is plain state: it takes
+   keys and events and returns an `Effect`; `run.rs` performs the effects. Keep
+   it that way so every interaction is unit-testable without a terminal.
+8. **Rendered lines are cached per block.** `AgentView::lines` re-renders only
+   blocks whose content changed; never assemble the whole transcript per frame
+   without the cache.
+9. **Pi children write stderr to a log file, never the terminal.** The TUI owns
+   the screen; `Registry::ensure_started` passes the log path.
+10. **Use the installed `pi`.** Check its major version at startup
    (`rpc::check_pi_version`); do not pin or vendor it.
 
 ## Testing
@@ -49,6 +57,6 @@ whole system; every front-end is a thin shell over it.
 ## Milestones
 
 1. Core: spawn one agent, prompt it, stream events. **Done.**
-2. Two-pane TUI over `core`.
+2. Two-pane TUI over `core`. **Done.**
 3. `/to` hand-offs, unread markers, session resume.
 4. Web shell; mac app.

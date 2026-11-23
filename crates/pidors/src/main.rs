@@ -10,6 +10,7 @@ use serde_json::Value;
 
 #[derive(Debug, Clone)]
 enum Cmd {
+    Tui,
     Agents,
     Send {
         agent: String,
@@ -35,6 +36,8 @@ fn usage() -> &'static str {
     "pidors — multi-agent orchestration on top of pi
 
 USAGE:
+    pidors                              Start the TUI (default)
+    pidors tui                          Same as above
     pidors agents                       List agents and their definitions
     pidors send <agent> <message>       Prompt an agent and stream its run
     pidors steer <agent> <message>      Steer a running agent
@@ -67,6 +70,8 @@ fn parse(args: &[String]) -> Result<(PathBuf, Cmd)> {
         }
     }
     let cmd = match rest.as_slice() {
+        [] => Cmd::Tui,
+        [c] if c == "tui" => Cmd::Tui,
         [c] if c == "agents" => Cmd::Agents,
         [c, agent, message] if c == "send" || c == "steer" => {
             if c == "send" {
@@ -109,6 +114,12 @@ fn main() -> Result<()> {
         )
         .with_writer(std::io::stderr)
         .init();
+    if matches!(cmd, Cmd::Tui) {
+        return tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()?
+            .block_on(pidors_tui::run::run(cwd));
+    }
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?
@@ -118,6 +129,7 @@ fn main() -> Result<()> {
 async fn run(cwd: PathBuf, cmd: Cmd) -> Result<()> {
     let mut reg = Registry::load(&cwd).await.context("loading agents")?;
     let result = match cmd {
+        Cmd::Tui => unreachable!(),
         Cmd::Agents => {
             println!("pi {}", reg.pi_version());
             for a in reg.agents() {

@@ -5,7 +5,7 @@ agents you talk to individually, which can hand work to each other. The
 interface is a terminal UI with the **agent list on the left** and the
 **selected agent's chat on the right**.
 
-> Status: **Milestone 1** (core + debugging CLI). The TUI is Milestone 2.
+> Status: **Milestone 2** — the TUI is the default command and usable day to day. Hand-offs and session resume are Milestone 3.
 
 ## How it works
 
@@ -55,7 +55,39 @@ Two agents are built in: `worker` (all tools, may delegate) and `reviewer`
 (read-only: `read,grep,find,ls`, enforced on the pi command line, cannot
 delegate).
 
-## Commands (Milestone 1)
+## Use
+
+```sh
+cd your-project
+pidors                           # the TUI
+```
+
+| Key | Does |
+|---|---|
+| type + `Enter` | send to the selected agent (queued as a follow-up if it is busy) |
+| `Alt+Enter` | steer a running agent |
+| `Esc` `Esc` | abort the running agent |
+| `↑` / `↓` (input empty), `Ctrl+P`/`Ctrl+N`, `Shift+↑/↓` | previous / next agent |
+| `Tab` | next agent with unread output (completes while you type a `/command`) |
+| `PgUp` `PgDn` `Home` `End` | scroll chat; follows the bottom unless you scrolled up |
+| `Ctrl+↑/↓`, `Ctrl+Enter` | select a block, expand/collapse a tool call's output |
+| `/to <agent> <task>` | hand work to another agent (M3) |
+| `/new`, `/reload`, `/help`, `/quit` | fresh session for this agent, re-read agent files, help, leave |
+
+The left pane shows each agent's state (`▸` running, `●` unread output), model
+and token count; the right pane is the selected agent's chat: your messages
+with `▸`, assistant text as Markdown, tool calls as one line
+(`✅ bash command="ls" — 11 ms`) expandable with `Ctrl+Enter`. The title bar
+shows model, tokens, context-usage % and cost for the agent.
+
+Colours follow `PIDORS_THEME=light|dark`, then the terminal's `COLORFGBG`,
+then dark. Each agent's pi stderr goes to
+`~/.local/state/pidors/logs/<agent>.log`.
+
+## Commands (debugging CLI)
+
+These stay useful from scripts; the TUI is the default when run without a
+subcommand.
 
 ```sh
 pidors agents                    # list agents
@@ -71,8 +103,9 @@ pidors messages <agent>          # transcript as JSON
 ## Development
 
 ```sh
-cargo test     # unit tests + integration tests against a scripted fake pi
+cargo test                                   # unit + fake-pi integration tests, no model calls
 cargo run -- agents
+python3 scripts/tui_smoke.py <dir> target/debug/pidors 'hello\r' 20 '/quit\r' 1   # drive the TUI in a pty
 ```
 
 No test needs a model call. `crates/core/tests/fake_pi.rs` contains a fake
@@ -83,7 +116,8 @@ No test needs a model call. `crates/core/tests/fake_pi.rs` contains a fake
 | Crate | Role |
 |---|---|
 | `crates/core` | Agent definitions, registry, pi RPC client. UI-agnostic. |
-| `crates/pidors` | Binary; today a debugging CLI, from M2 the TUI. |
+| `crates/tui` | ratatui front-end: transcript model, app state, drawing, event loop. |
+| `crates/pidors` | Binary: TUI by default, plus the debugging CLI subcommands. |
 | `crates/web` (planned) | Thin web shell over `core`. |
 | mac app (planned) | Thin native shell over `core`. |
 
