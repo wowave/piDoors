@@ -37,24 +37,6 @@
     renderSidebar(); renderHeader(); renderCounts();
   }
 
-  /** A reel of `text` (three copies scrolling up one line per cycle). */
-  function makeRoll(text) {
-    const roll = document.createElement("span"); roll.className = "roll";
-    const reel = document.createElement("span"); reel.className = "reel";
-    for (let k = 0; k < 3; k++) { const r = document.createElement("span"); r.textContent = text; reel.appendChild(r); }
-    roll.appendChild(reel);
-    return roll;
-  }
-
-  /** Show `text`, or a rolling reel of it while `running`. Only touches the DOM
-   *  when the mode changes, so the animation never restarts mid-roll. */
-  function setNameWithRoll(slot, text, running) {
-    const hasRoll = slot.firstElementChild?.classList.contains("roll") ?? false;
-    if (running && !hasRoll) slot.replaceChildren(makeRoll(text));
-    else if (!running && hasRoll) slot.textContent = text;
-    else if (!running && slot.textContent !== text) slot.textContent = text;
-  }
-
   function renderSidebar() {
     // Diff against the existing list: reorder/add/remove only what changed.
     const byName = new Map([...el.agents.children].map((li) => [li.dataset.name, li]));
@@ -70,7 +52,9 @@
       }
       if (el.agents.children[i] !== li) el.agents.insertBefore(li, el.agents.children[i] ?? null);
       li.classList.toggle("selected", a.name === state.selected);
-      setNameWithRoll(li.querySelector(".name"), a.name, a.running);
+      const nameEl = li.querySelector(".name");
+      nameEl.classList.toggle("working", !!a.running);
+      if (nameEl.textContent !== a.name) nameEl.textContent = a.name;
       const badge = li.querySelector(".badge");
       const cls = "badge " + (a.unread ? "unread" : a.running ? "running" : "");
       const txt = a.unread ? "●" : a.running ? "⟳" : "";
@@ -85,8 +69,8 @@
   function renderHeader() {
     const a = current();
     if (!a) { el.name.textContent = "—"; el.prompt.textContent = ""; return; }
-    el.name.classList.toggle("running", !!a.running);
-    setNameWithRoll(el.name, a.name, a.running);
+    if (el.name.textContent !== a.name) el.name.textContent = a.name;
+    el.name.classList.toggle("working", !!a.running);
     const stateText = a.running ? "⟳ running" : a.started ? "idle" : "not started";
     if (el.state.textContent !== stateText) el.state.textContent = stateText;
     const stateCls = a.running ? "running" : "muted";
