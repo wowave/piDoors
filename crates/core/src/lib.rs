@@ -6,9 +6,13 @@
 //! shells over it.
 
 pub mod config;
+pub mod delegate_socket;
 pub mod error;
+pub mod eventlog;
+pub mod handoff;
 pub mod registry;
 pub mod rpc;
 
 pub use error::{Error, Result};
+pub use handoff::Handoff;
 pub use registry::{AgentEvent, AgentStatus, Registry};

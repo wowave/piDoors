@@ -16,7 +16,7 @@ TUI is in daily use.
   Enter = prompt (follow-up if busy), `Alt+Enter` = steer, `Esc` = abort
   (confirm on first press). Commands: `/to`, `/new`, `/agents`, `/help`,
   `/quit`, `/reload`, with `Tab` autocomplete.
-- [ ] **M3 — Hand-offs and persistence.** `/to <agent> <task>`; the target
+- [x] **M3 — Hand-offs and persistence.** `/to <agent> <task>`; the target
   gets the task as a message and its final reply is posted back into the
   sender's chat. A `delegate` tool for agents with `can_delegate = true`,
   provided by a small pi extension over `$PIDORS_SOCKET` (inert when the

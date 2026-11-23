@@ -19,7 +19,7 @@ use crate::{
 pub const COMMANDS: &[(&str, &str)] = &[
     (
         "/to",
-        "/to <agent> <task>  hand a task to another agent (M3)",
+        "/to <agent> <task>  hand a task to another agent; its reply is posted back here",
     ),
     (
         "/new",
@@ -27,7 +27,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ),
     (
         "/agents",
-        "/agents            manage agent definitions (M3)",
+        "/agents [name]     edit or create an agent definition in $EDITOR",
     ),
     ("/reload", "/reload            re-read agent files"),
     ("/help", "/help              toggle this help"),
@@ -54,6 +54,16 @@ pub enum Effect {
     /// Answer an extension-UI request with "cancelled" so pi never waits on us.
     CancelUi {
         id: String,
+    },
+    /// `/to <agent> <task>`: hand work from the selected agent to another.
+    Handoff {
+        from: String,
+        to: String,
+        task: String,
+    },
+    /// `/agents [name]`: edit (or create) an agent definition in $EDITOR.
+    EditAgent {
+        name: Option<String>,
     },
 }
 
@@ -153,6 +163,9 @@ pub struct App {
     /// Transient message shown above the input.
     pub toast: Option<(String, std::time::Instant)>,
     pub left_width: u16,
+    /// Final assistant text of the last completed run per agent; used as
+    /// the reply to a hand-off.
+    pub last_reply: HashMap<String, String>,
 }
 
 impl App {
@@ -185,6 +198,7 @@ impl App {
             quit: false,
             toast: None,
             left_width: 28,
+            last_reply: HashMap::new(),
         }
     }
 
@@ -287,6 +301,24 @@ impl App {
         }
         if kind == "message_end" {
             let msg = ev.event.value.get("message");
+            if msg.and_then(|m| m.get("role")).and_then(Value::as_str) == Some("assistant") {
+                // Final text of this assistant message (all text blocks joined).
+                let text = msg
+                    .and_then(|m| m.get("content"))
+                    .and_then(Value::as_array)
+                    .map(|parts| {
+                        parts
+                            .iter()
+                            .filter(|p| p.get("type").and_then(Value::as_str) == Some("text"))
+                            .filter_map(|p| p.get("text").and_then(Value::as_str))
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    })
+                    .unwrap_or_default();
+                if !text.trim().is_empty() {
+                    self.last_reply.insert(name.clone(), text);
+                }
+            }
             if msg.and_then(|m| m.get("role")).and_then(Value::as_str) == Some("assistant")
                 && let Some(r) = self.rows.iter_mut().find(|r| r.name == name)
             {
@@ -301,6 +333,63 @@ impl App {
             }
         }
         Effect::None
+    }
+
+    /// The reply to send back for a hand-off `agent` just finished.
+    pub fn take_reply(&mut self, agent: &str) -> String {
+        self.last_reply.remove(agent).unwrap_or_default()
+    }
+
+    /// Show a hand-off leaving `h.from` (the user typed `/to` there).
+    pub fn note_handoff_sent(&mut self, h: &pidors_core::Handoff, queued: bool) {
+        if let Some(v) = self.views.get_mut(&h.from) {
+            v.transcript.notice(
+                Level::Info,
+                format!(
+                    "→ handed to {} ({}/{}){}: {}",
+                    h.to,
+                    h.depth,
+                    pidors_core::config::MAX_HANDOFF_DEPTH,
+                    if queued { ", queued" } else { "" },
+                    h.task
+                ),
+            );
+        }
+        if let Some(v) = self.views.get_mut(&h.to) {
+            v.transcript.notice(
+                Level::Info,
+                format!(
+                    "← task from {} ({}/{}): {}",
+                    h.from,
+                    h.depth,
+                    pidors_core::config::MAX_HANDOFF_DEPTH,
+                    h.task
+                ),
+            );
+        }
+        self.set_unread(&h.to, h.to != self.selected_name());
+    }
+
+    /// Show a reply arriving back in `h.to` (the original sender).
+    pub fn note_handoff_reply(&mut self, h: &pidors_core::Handoff) {
+        if let Some(v) = self.views.get_mut(&h.to) {
+            v.transcript.notice(
+                Level::Info,
+                format!(
+                    "↩ reply from {} arrived in this chat ({}/{})",
+                    h.from,
+                    h.depth,
+                    pidors_core::config::MAX_HANDOFF_DEPTH
+                ),
+            );
+        }
+    }
+
+    pub fn note_error(&mut self, agent: &str, msg: String) {
+        if let Some(v) = self.views.get_mut(agent) {
+            v.transcript.notice(Level::Error, msg.clone());
+        }
+        self.toast(msg);
     }
 
     /// Update a row from the registry's view of the agent (after refresh_state).
@@ -565,18 +654,32 @@ impl App {
             }
             Some("/to") => {
                 self.views.get_mut(&name).expect("view").editor.clear();
-                if let Some(v) = self.views.get_mut(&name) {
-                    v.transcript
-                        .notice(Level::Info, "/to hand-offs arrive in Milestone 3.");
+                let mut it = text.splitn(3, ' ');
+                it.next();
+                let (to, task) = match (it.next(), it.next()) {
+                    (Some(to), Some(task)) if !task.trim().is_empty() => {
+                        (to.to_string(), task.trim().to_string())
+                    }
+                    _ => {
+                        self.toast("/to <agent> <task>");
+                        return Effect::None;
+                    }
+                };
+                if !self.rows.iter().any(|r| r.name == to) {
+                    self.toast(format!("no agent named {to}"));
+                    return Effect::None;
                 }
-                Effect::None
+                Effect::Handoff {
+                    from: name,
+                    to,
+                    task,
+                }
             }
             Some("/agents") => {
                 self.views.get_mut(&name).expect("view").editor.clear();
-                self.toast(
-                    "/agents arrives in Milestone 3; edit ~/.config/pidors/agents/*.toml for now",
-                );
-                Effect::None
+                Effect::EditAgent {
+                    name: parts.next().map(String::from),
+                }
             }
             Some(c) if c.starts_with('/') => {
                 self.toast(format!("unknown command {c} — /help"));
@@ -696,6 +799,34 @@ mod tests {
             a.handle_key(key(KeyCode::Enter, KeyModifiers::NONE), 20),
             Effect::Quit
         );
+        let mut t = app();
+        type_text(&mut t, "/to worker review the auth code");
+        assert_eq!(
+            t.handle_key(key(KeyCode::Enter, KeyModifiers::NONE), 20),
+            Effect::Handoff {
+                from: "reviewer".into(),
+                to: "worker".into(),
+                task: "review the auth code".into()
+            }
+        );
+        let mut t = app();
+        type_text(&mut t, "/to nobody x");
+        t.handle_key(key(KeyCode::Enter, KeyModifiers::NONE), 20);
+        assert!(t.toast.is_some());
+        let mut t = app();
+        type_text(&mut t, "/to worker review the auth code");
+        assert_eq!(
+            t.handle_key(key(KeyCode::Enter, KeyModifiers::NONE), 20),
+            Effect::Handoff {
+                from: "reviewer".into(),
+                to: "worker".into(),
+                task: "review the auth code".into()
+            }
+        );
+        let mut t = app();
+        type_text(&mut t, "/to nobody x");
+        t.handle_key(key(KeyCode::Enter, KeyModifiers::NONE), 20);
+        assert!(t.toast.is_some());
         let mut b = app();
         type_text(&mut b, "/nope");
         b.handle_key(key(KeyCode::Enter, KeyModifiers::NONE), 20);

@@ -5,7 +5,7 @@ agents you talk to individually, which can hand work to each other. The
 interface is a terminal UI with the **agent list on the left** and the
 **selected agent's chat on the right**.
 
-> Status: **Milestone 2** — the TUI is the default command and usable day to day. Hand-offs and session resume are Milestone 3.
+> Status: **Milestone 3** — MVP complete: TUI, `/to` hand-offs, the agents' `delegate` tool, session resume, event log.
 
 ## How it works
 
@@ -71,7 +71,8 @@ pidors                           # the TUI
 | `Tab` | next agent with unread output (completes while you type a `/command`) |
 | `PgUp` `PgDn` `Home` `End` | scroll chat; follows the bottom unless you scrolled up |
 | `Ctrl+↑/↓`, `Ctrl+Enter` | select a block, expand/collapse a tool call's output |
-| `/to <agent> <task>` | hand work to another agent (M3) |
+| `/to <agent> <task>` | hand work to another agent; its reply is posted back into this chat |
+| `/agents [name]` | create or edit an agent definition in `$EDITOR` |
 | `/new`, `/reload`, `/help`, `/quit` | fresh session for this agent, re-read agent files, help, leave |
 
 The left pane shows each agent's state (`▸` running, `●` unread output), model
@@ -81,8 +82,28 @@ with `▸`, assistant text as Markdown, tool calls as one line
 shows model, tokens, context-usage % and cost for the agent.
 
 Colours follow `PIDORS_THEME=light|dark`, then the terminal's `COLORFGBG`,
-then dark. Each agent's pi stderr goes to
-`~/.local/state/pidors/logs/<agent>.log`.
+then dark. Logs never touch the screen: each agent's pi stderr goes to
+`~/.local/state/pidors/logs/<agent>.log`, pidors' own to `logs/pidors.log`.
+
+## Hand-offs between agents
+
+- **You:** `/to reviewer review the auth changes` in any chat. The task is
+  sent to `reviewer` (queued if it is busy); when it finishes, its reply is
+  posted back into the chat you typed in, so that agent can act on it.
+- **Agents:** an agent whose definition has `can_delegate = true` gets a
+  `delegate` tool (installed by pidors as a pi extension, inert outside
+  pidors). It hands a task to another agent and receives the reply as the
+  tool result. `worker` can delegate; `reviewer` cannot.
+- A chain of replies is cut after **3 hops**; the refusal appears as a notice.
+- Every hand-off, reply, and process start/stop is appended to
+  `~/.local/state/pidors/events.jsonl`.
+
+## Sessions
+
+Each agent keeps its own pi sessions, and pidors resumes the latest one
+**for this project** on startup (matched by the working directory recorded in
+the session), so yesterday's `worker` remembers yesterday's context. `/new`
+starts a fresh session for the selected agent.
 
 ## Commands (debugging CLI)
 

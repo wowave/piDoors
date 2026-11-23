@@ -1,0 +1,137 @@
+//! The Unix socket agents' `delegate` tool talks to (see
+//! `assets/pidors-delegate.ts`). One JSON object per connection.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    net::{UnixListener, UnixStream},
+    sync::{mpsc, oneshot},
+};
+use tokio_stream::wrappers::UnixListenerStream;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DelegateRequest {
+    pub from: String,
+    pub to: String,
+    pub task: String,
+}
+
+/// Answer sent back on the socket once the hand-off completed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DelegateReply {
+    pub ok: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+impl DelegateReply {
+    pub fn ok(reply: String) -> Self {
+        Self {
+            ok: true,
+            reply: Some(reply),
+            error: None,
+        }
+    }
+
+    pub fn err(msg: impl Into<String>) -> Self {
+        Self {
+            ok: false,
+            reply: None,
+            error: Some(msg.into()),
+        }
+    }
+}
+
+/// A request together with the channel to answer it on.
+#[derive(Debug)]
+pub struct Incoming {
+    pub request: DelegateRequest,
+    pub answer: oneshot::Sender<DelegateReply>,
+}
+
+/// Bind the socket. A stale socket file from a dead pidors is removed.
+pub async fn bind(path: &Path) -> std::io::Result<UnixListener> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    match UnixListener::bind(path) {
+        Ok(l) => Ok(l),
+        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
+            // Is anything alive there? If not, take the path over.
+            if UnixStream::connect(path).await.is_ok() {
+                return Err(e);
+            }
+            std::fs::remove_file(path)?;
+            UnixListener::bind(path)
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// Accept connections until the listener drops; every request arrives on `tx`
+/// with its own answer channel. Malformed requests are answered with an error
+/// and never reach `tx`.
+pub async fn serve(listener: UnixListener, tx: mpsc::UnboundedSender<Incoming>) {
+    let mut streams = UnixListenerStream::new(listener);
+    use tokio_stream::StreamExt;
+    while let Some(Ok(stream)) = streams.next().await {
+        let tx = tx.clone();
+        tokio::spawn(async move {
+            if let Err(msg) = handle(stream, &tx).await {
+                tracing::debug!("delegate socket: {msg}");
+            }
+        });
+    }
+}
+
+async fn handle(stream: UnixStream, tx: &mpsc::UnboundedSender<Incoming>) -> std::io::Result<()> {
+    let (r, mut w) = stream.into_split();
+    let mut line = String::new();
+    let mut reader = BufReader::new(r);
+    let n = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        reader.read_line(&mut line),
+    )
+    .await
+    .map_err(|_| {
+        std::io::Error::new(std::io::ErrorKind::TimedOut, "delegate request timed out")
+    })??;
+    if n == 0 {
+        return Ok(());
+    }
+    let reply = match serde_json::from_str::<DelegateRequest>(&line) {
+        Err(e) => DelegateReply::err(format!("bad delegate request: {e}")),
+        Ok(request) => {
+            let (ans_tx, ans_rx) = oneshot::channel();
+            if tx
+                .send(Incoming {
+                    request,
+                    answer: ans_tx,
+                })
+                .is_err()
+            {
+                DelegateReply::err(String::from("pidors is shutting down"))
+            } else {
+                // Wait for the target agent's run; no timeout: reviews can be long.
+                match ans_rx.await {
+                    Ok(r) => r,
+                    Err(_) => DelegateReply::err(String::from("pidors dropped the hand-off")),
+                }
+            }
+        }
+    };
+    let mut out = serde_json::to_string(&reply).unwrap_or_else(|_| "{\"ok\":false}".into());
+    out.push('\n');
+    w.write_all(out.as_bytes()).await?;
+    w.flush().await?;
+    Ok(())
+}
+
+/// Default socket path.
+pub fn default_path() -> PathBuf {
+    crate::config::state_dir().join("pidors.sock")
+}

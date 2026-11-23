@@ -34,7 +34,17 @@ whole system; every front-end is a thin shell over it.
    without the cache.
 9. **Pi children write stderr to a log file, never the terminal.** The TUI owns
    the screen; `Registry::ensure_started` passes the log path.
-10. **Use the installed `pi`.** Check its major version at startup
+10. **Hand-offs are tracked in `core::handoff::Tracker`, not in the TUI.**
+    `Registry::handoff` starts one, `Registry::settle` (called on
+    `agent_settled`) posts the reply back. A reply posted back is itself a
+    hand-off one level deeper, which is what makes the depth limit work.
+    Tool-initiated hand-offs (`via_tool`) return the reply as the tool result
+    and are never posted back, so they cannot ping-pong.
+11. **The delegate extension is data.** Its source lives in
+    `core/assets/pidors-delegate.ts` and is written to the user's pi dir at
+    TUI start; edit the asset, never the installed copy. It must stay inert
+    without `PIDORS_SOCKET` and `PIDORS_CAN_DELEGATE=1`.
+12. **Use the installed `pi`.** Check its major version at startup
    (`rpc::check_pi_version`); do not pin or vendor it.
 
 ## Testing
@@ -58,5 +68,5 @@ whole system; every front-end is a thin shell over it.
 
 1. Core: spawn one agent, prompt it, stream events. **Done.**
 2. Two-pane TUI over `core`. **Done.**
-3. `/to` hand-offs, unread markers, session resume.
+3. `/to` hand-offs, unread markers, session resume. **Done.**
 4. Web shell; mac app.

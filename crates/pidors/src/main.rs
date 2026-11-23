@@ -107,6 +107,27 @@ fn parse(args: &[String]) -> Result<(PathBuf, Cmd)> {
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (cwd, cmd) = parse(&args)?;
+    if matches!(cmd, Cmd::Tui) {
+        // The TUI owns the terminal: logs go to a file, never stderr.
+        let log_dir = pidors_core::config::state_dir().join("logs");
+        let _ = std::fs::create_dir_all(&log_dir);
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log_dir.join("pidors.log"))
+            .expect("open pidors.log");
+        tracing_subscriber::fmt()
+            .with_env_filter(
+                tracing_subscriber::EnvFilter::try_from_default_env()
+                    .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+            )
+            .with_writer(move || file.try_clone().expect("clone log"))
+            .init();
+        return tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()?
+            .block_on(pidors_tui::run::run(cwd));
+    }
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -114,12 +135,6 @@ fn main() -> Result<()> {
         )
         .with_writer(std::io::stderr)
         .init();
-    if matches!(cmd, Cmd::Tui) {
-        return tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()?
-            .block_on(pidors_tui::run::run(cwd));
-    }
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?

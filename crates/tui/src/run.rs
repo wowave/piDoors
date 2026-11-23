@@ -1,33 +1,100 @@
-//! The event loop: terminal in, pi events in, one owner of the app state.
+//! The event loop: terminal in, pi events in, agent `delegate` requests in;
+//! one owner of the app state.
 
-use std::{path::PathBuf, time::Duration};
+use std::{collections::HashMap, path::PathBuf, process::Command, time::Duration};
 
 use anyhow::{Context, Result};
 use crossterm::event::{Event, EventStream, KeyEventKind};
 use futures_lite::StreamExt;
-use pidors_core::Registry;
-use ratatui::{Terminal, prelude::CrosstermBackend};
-use tokio::sync::broadcast;
+use pidors_core::{
+    AgentEvent, Registry,
+    delegate_socket::{DelegateReply, Incoming},
+};
+use tokio::sync::{broadcast, mpsc};
 
 use crate::{
     app::{App, Effect},
-    terminal,
+    terminal::{self, Term},
     theme::Theme,
-    transcript::Transcript,
+    transcript::{Level, Transcript},
     ui,
 };
 
 /// Frame interval: how often streaming text is re-rendered (≈30 fps).
 const FRAME: Duration = Duration::from_millis(33);
 
+/// TOML template for `/agents <name>` when the file does not exist yet.
+const AGENT_TEMPLATE: &str = r#"# Agent definition for pidors. Delete this file to remove the agent.
+# Paths are relative to the project root. Restart agents to apply changes.
+name = "{name}"
+prompt = "You are a specialist on this team. Describe what you do and how you report back."
+# model = "provider/model-id"       # omit for your default model
+# tools = ["read", "grep", "find"]  # omit for every tool
+# cwd = "."
+# can_delegate = true               # may this agent use the `delegate` tool?
+# isolated = false                  # not implemented yet
+"#;
+
 pub async fn run(cwd: PathBuf) -> Result<()> {
+    // Give agents the `delegate` tool: an extension under the user's pi dir.
+    let installed = pidors_core::registry::install_delegate_extension().is_ok_and(|c| c);
+
     let mut reg = Registry::load(&cwd).await.context("loading agents")?;
     let mut rx = reg.events();
+    let mut delegate_rx = reg.delegate_requests();
     let mut app = App::new(reg.statuses(), Theme::detect());
+    if installed {
+        app.toast("installed the delegate tool extension for agents that can_delegate");
+    }
+
+    // Resume yesterday's context: start every agent that has a saved session
+    // for this project and show its transcript.
+    let mut resumed = Vec::new();
+    for name in reg.agents_with_sessions() {
+        if reg.ensure_started(&name).await.is_ok()
+            && let Ok(msgs) = reg.messages(&name).await
+        {
+            resumed.push(name.clone());
+            if let Some(v) = app.views.get_mut(&name) {
+                v.transcript = Transcript::from_messages(&msgs);
+                v.transcript.notice(
+                    Level::Info,
+                    "resumed your last session in this project (/new for a fresh one)",
+                );
+                v.invalidate();
+                v.scroll.from_bottom = 0;
+            }
+            if let Ok(st) = reg.refresh_state(&name).await {
+                app.sync_status(&pidors_core::AgentStatus {
+                    name,
+                    source: pidors_core::config::Source::Builtin,
+                    running: false,
+                    started: true,
+                    model: st
+                        .get("model")
+                        .and_then(|m| m.get("id"))
+                        .and_then(serde_json::Value::as_str)
+                        .map(String::from),
+                    context_window: st
+                        .get("model")
+                        .and_then(|m| m.get("contextWindow"))
+                        .and_then(serde_json::Value::as_u64),
+                    total_tokens: None,
+                    cost_usd: None,
+                    session_file: None,
+                    unread: false,
+                    can_delegate: false,
+                });
+            }
+        }
+    }
+    if !resumed.is_empty() {
+        app.toast(format!("resumed sessions: {}", resumed.join(", ")));
+    }
 
     let mut term = terminal::enter()?;
     let result = match term.clear() {
-        Ok(()) => drive(&mut app, &mut reg, &mut rx, &mut term).await,
+        Ok(()) => drive(&mut app, &mut reg, &mut rx, &mut delegate_rx, &mut term).await,
         Err(e) => Err(e.into()),
     };
     terminal::leave(&mut term);
@@ -38,11 +105,14 @@ pub async fn run(cwd: PathBuf) -> Result<()> {
 async fn drive(
     app: &mut App,
     reg: &mut Registry,
-    rx: &mut broadcast::Receiver<pidors_core::AgentEvent>,
-    term: &mut Terminal<CrosstermBackend<std::io::Stderr>>,
+    rx: &mut broadcast::Receiver<AgentEvent>,
+    delegate_rx: &mut Option<mpsc::UnboundedReceiver<Incoming>>,
+    term: &mut Term,
 ) -> Result<()> {
     let mut term_events = EventStream::new();
     let mut dirty = true;
+    // `delegate` calls parked on the socket, by target agent.
+    let mut waiting: HashMap<String, Vec<Incoming>> = HashMap::new();
     loop {
         if dirty {
             term.draw(|f| ui::draw(app, f))?;
@@ -57,7 +127,7 @@ async fn drive(
                         let h = crossterm::terminal::size().map(|(_, h)| h).unwrap_or(24).saturating_sub(4) as usize;
                         let effect = app.handle_key(key, h);
                         dirty = true;
-                        if perform(effect, reg, app).await? {
+                        if perform(effect, reg, app, term).await? {
                             break;
                         }
                     }
@@ -70,9 +140,10 @@ async fn drive(
                     Ok(ev) => {
                         let effect = app.apply(&ev);
                         dirty = true;
-                        if perform(effect, reg, app).await? {
+                        if perform(effect, reg, app, term).await? {
                             break;
                         }
+                        after_event(&ev, reg, app, &mut waiting).await;
                     }
                     Err(broadcast::error::RecvError::Lagged(_)) => {
                         // We fell behind: rebuild every started agent's transcript from pi.
@@ -92,6 +163,20 @@ async fn drive(
                     Err(broadcast::error::RecvError::Closed) => break,
                 }
             }
+            req = async { match delegate_rx.as_mut() { Some(r) => r.recv().await, None => std::future::pending().await } } => {
+                let Some(incoming) = req else { continue };
+                dirty = true;
+                match reg.handoff_via_tool(&incoming.request.from, &incoming.request.to, &incoming.request.task).await {
+                    Ok((h, _)) => {
+                        app.note_handoff_sent(&h, false);
+                        waiting.entry(h.to.clone()).or_default().push(incoming);
+                    }
+                    Err(e) => {
+                        app.note_error(&incoming.request.from, format!("delegate refused: {e}"));
+                        let _ = incoming.answer.send(DelegateReply::err(e.to_string()));
+                    }
+                }
+            }
             _ = tokio::time::sleep(FRAME) => {
                 // Streaming cursor blink / toast expiry.
                 if app.rows.iter().any(|r| r.running) || app.toast.is_some() {
@@ -103,11 +188,81 @@ async fn drive(
             break;
         }
     }
+    // Tell anyone still parked on the socket.
+    for (_, list) in waiting {
+        for incoming in list {
+            let _ = incoming
+                .answer
+                .send(DelegateReply::err(String::from("pidors is shutting down")));
+        }
+    }
     Ok(())
 }
 
+/// Event bookkeeping that needs the registry after `App::apply`: run starts
+/// and settles, which drive hand-off completion.
+async fn after_event(
+    ev: &AgentEvent,
+    reg: &mut Registry,
+    app: &mut App,
+    waiting: &mut HashMap<String, Vec<Incoming>>,
+) {
+    match ev.event.kind.as_str() {
+        "agent_start" => reg.note_run_started(&ev.agent),
+        "agent_settled" => {
+            let reply = app.take_reply(&ev.agent);
+            if let Some(outcome) = reg.settle(&ev.agent, &reply).await {
+                match outcome {
+                    Ok(h) if h.via_tool => {
+                        let parked = waiting.get_mut(&h.to).and_then(|v| {
+                            if v.is_empty() {
+                                None
+                            } else {
+                                Some(v.remove(0))
+                            }
+                        });
+                        match parked {
+                            Some(incoming) => {
+                                reg.answer_delegate(incoming, DelegateReply::ok(reply));
+                                app.toast(format!("{} replied to {}", h.to, h.from));
+                            }
+                            None => app.note_error(
+                                &h.from,
+                                format!(
+                                    "{} finished a hand-off but nothing was waiting for it",
+                                    h.to
+                                ),
+                            ),
+                        }
+                    }
+                    Ok(h) => app.note_handoff_reply(&h),
+                    Err(e) => {
+                        let msg = format!("{e}");
+                        if let Some(incoming) = waiting.get_mut(&ev.agent).and_then(|v| {
+                            if v.is_empty() {
+                                None
+                            } else {
+                                Some(v.remove(0))
+                            }
+                        }) {
+                            let _ = incoming.answer.send(DelegateReply::err(msg.clone()));
+                        }
+                        app.note_error(&ev.agent, msg);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Perform an effect. Returns `true` when the loop should exit.
-async fn perform(effect: Effect, reg: &mut Registry, app: &mut App) -> Result<bool> {
+async fn perform(
+    effect: Effect,
+    reg: &mut Registry,
+    app: &mut App,
+    term: &mut Term,
+) -> Result<bool> {
     match effect {
         Effect::None => {}
         Effect::Quit => return Ok(true),
@@ -125,35 +280,33 @@ async fn perform(effect: Effect, reg: &mut Registry, app: &mut App) -> Result<bo
                             .into_iter()
                             .find(|s| s.name == agent)
                             .expect("agent");
-                        // refresh_state does not carry the streaming flag into
-                        // the status in the same way; pi's answer is authoritative.
                         st.running = true;
                         st.started = true;
                         st.unread = false;
                         app.sync_status(&st);
                     }
-                    // The transcript shows the user's message once pi echoes it
-                    // back via message_end; if steering mid-run it arrives later.
+                    // First time this agent starts with a resumed session: show the history.
+                    if let Some(v) = app.views.get(&agent)
+                        && v.transcript.blocks.is_empty()
+                        && let Ok(msgs) = reg.messages(&agent).await
+                        && !msgs.is_empty()
+                        && let Some(v) = app.views.get_mut(&agent)
+                    {
+                        v.transcript = Transcript::from_messages(&msgs);
+                        v.invalidate();
+                    }
                     if let Some(r) = app.rows.iter_mut().find(|r| r.name == agent) {
                         r.running = true;
                         r.started = true;
                         r.unread = false;
                     }
                 }
-                Err(e) => {
-                    if let Some(v) = app.views.get_mut(&agent) {
-                        v.transcript
-                            .notice(crate::transcript::Level::Error, format!("pi: {e}"));
-                    }
-                }
+                Err(e) => app.note_error(&agent, format!("pi: {e}")),
             }
         }
         Effect::Abort { agent } => {
-            if let Err(e) = reg.abort(&agent).await
-                && let Some(v) = app.views.get_mut(&agent)
-            {
-                v.transcript
-                    .notice(crate::transcript::Level::Error, format!("abort: {e}"));
+            if let Err(e) = reg.abort(&agent).await {
+                app.note_error(&agent, format!("abort: {e}"));
             }
             if let Some(r) = app.rows.iter_mut().find(|r| r.name == agent) {
                 r.running = false;
@@ -161,45 +314,99 @@ async fn perform(effect: Effect, reg: &mut Registry, app: &mut App) -> Result<bo
         }
         Effect::NewSession { agent } => {
             if let Err(e) = reg.new_session(&agent).await {
-                if let Some(v) = app.views.get_mut(&agent) {
-                    v.transcript
-                        .notice(crate::transcript::Level::Error, format!("new session: {e}"));
-                }
+                app.note_error(&agent, format!("new session: {e}"));
             } else if let Some(r) = app.rows.iter_mut().find(|r| r.name == agent) {
                 r.total_tokens = None;
                 r.cost_usd = None;
                 r.running = false;
             }
         }
-        Effect::Reload => {
-            let removed = reg.reload();
-            let theme = app.theme.clone();
-            let mut fresh = App::new(reg.statuses(), theme);
-            for (name, v) in app.views.drain() {
-                if fresh.views.contains_key(&name) {
-                    fresh.views.insert(name, v);
+        Effect::Handoff { from, to, task } => match reg.handoff(&from, &to, &task).await {
+            Ok((h, d)) => {
+                app.note_handoff_sent(&h, matches!(d, pidors_core::registry::Disposition::Queued));
+                if let Some(r) = app.rows.iter_mut().find(|r| r.name == to) {
+                    r.running = true;
+                    r.started = true;
                 }
             }
-            fresh.selected = 0;
-            if let Some(sel) = app.rows.get(app.selected).map(|r| r.name.clone())
-                && let Some(i) = fresh.rows.iter().position(|r| r.name == sel)
-            {
-                fresh.selected = i;
-            }
-            fresh.toast(if removed.is_empty() {
-                "reloaded agent definitions".to_string()
-            } else {
-                format!("reloaded; removed {}", removed.join(", "))
-            });
-            *app = fresh;
-        }
+            Err(e) => app.note_error(&from, format!("/to refused: {e}")),
+        },
+        Effect::Reload => reload(app, reg),
         Effect::CancelUi { id } => {
-            // The registry owns the client; route through it.
             reg.broadcast_notify(
-                serde_json::json!({"type": "extension_ui_response", "id": id, "cancelled": true}),
+                serde_json::json!({ "type": "extension_ui_response", "id": id, "cancelled": true }),
             )
             .await;
         }
+        Effect::EditAgent { name } => {
+            // Leave the screen, run $EDITOR on the definition, come back.
+            terminal::leave(term);
+            let result = edit_agent(reg, name);
+            *term = terminal::enter()?;
+            let _ = term.clear();
+            if let Err(e) = result {
+                app.toast(format!("/agents: {e}"));
+            }
+            reload(app, reg);
+        }
     }
     Ok(false)
+}
+
+/// Re-read agent definitions, keeping what each pane shows.
+fn reload(app: &mut App, reg: &mut Registry) {
+    let removed = reg.reload();
+    let theme = app.theme.clone();
+    let mut fresh = App::new(reg.statuses(), theme);
+    for (name, v) in app.views.drain() {
+        if fresh.views.contains_key(&name) {
+            fresh.views.insert(name, v);
+        }
+    }
+    fresh.selected = 0;
+    if let Some(sel) = app.rows.get(app.selected).map(|r| r.name.clone())
+        && let Some(i) = fresh.rows.iter().position(|r| r.name == sel)
+    {
+        fresh.selected = i;
+    }
+    fresh.toast(if removed.is_empty() {
+        "reloaded agent definitions".to_string()
+    } else {
+        format!("reloaded; removed {}", removed.join(", "))
+    });
+    *app = fresh;
+}
+
+/// Open `$EDITOR` on the agent definition; create it from the template if new.
+fn edit_agent(reg: &Registry, name: Option<String>) -> Result<String> {
+    let editor = std::env::var("EDITOR")
+        .or_else(|_| std::env::var("VISUAL"))
+        .unwrap_or_else(|_| "vi".into());
+    let dir = reg.project_root().join(".agents");
+    std::fs::create_dir_all(&dir)?;
+    let file_name = name.unwrap_or_else(|| "new-agent".to_string());
+    let path = dir.join(format!("{file_name}.toml"));
+    if !path.exists() {
+        std::fs::write(&path, AGENT_TEMPLATE.replace("{name}", &file_name))?;
+    }
+    let status = Command::new(&editor)
+        .arg(&path)
+        .status()
+        .with_context(|| format!("run {editor}"))?;
+    if !status.success() {
+        anyhow::bail!("{editor} exited with {status}");
+    }
+    // If the user changed `name`, rename the file to match.
+    let text = std::fs::read_to_string(&path)?;
+    if let Ok(def) = toml::from_str::<pidors_core::config::AgentDef>(&text) {
+        let want = dir.join(format!("{}.toml", def.name));
+        if want != path {
+            std::fs::rename(&path, &want)?;
+        }
+        return Ok(def.name);
+    }
+    anyhow::bail!(
+        "{} is not a valid agent definition; fix it or delete the file",
+        path.display()
+    )
 }

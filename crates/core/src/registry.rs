@@ -7,11 +7,14 @@ use std::{
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, mpsc};
 
 use crate::{
     Error, Result,
     config::{self, AgentDef, LoadedAgent, Source},
+    delegate_socket::{self, DelegateReply, Incoming},
+    eventlog::EventLog,
+    handoff::{self, Handoff, Tracker},
     rpc::{RpcClient, RpcEvent, agent_cwd, check_pi_version, pi_args},
 };
 
@@ -98,6 +101,41 @@ pub struct Registry {
     agents: Vec<Agent>,
     bus: broadcast::Sender<AgentEvent>,
     pi_version: String,
+    tracker: Tracker,
+    log: EventLog,
+    socket_path: Option<PathBuf>,
+    delegate_tx: mpsc::UnboundedSender<Incoming>,
+    delegate_rx: Option<mpsc::UnboundedReceiver<Incoming>>,
+    socket_task: Option<tokio::task::JoinHandle<()>>,
+}
+
+/// The pi extension that gives agents the `delegate` tool.
+pub const DELEGATE_EXTENSION: &str = include_str!("../assets/pidors-delegate.ts");
+
+/// Where it is installed under the user's pi directory.
+pub fn delegate_extension_path() -> PathBuf {
+    let pi_dir = std::env::var_os("PI_CODING_AGENT_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| config::home_pi_dir().join("agent"));
+    pi_dir
+        .join("extensions")
+        .join("pidors-delegate")
+        .join("index.ts")
+}
+
+/// Write the delegate extension if missing or outdated. Returns true if changed.
+pub fn install_delegate_extension() -> std::io::Result<bool> {
+    let path = delegate_extension_path();
+    let current = std::fs::read_to_string(&path).unwrap_or_default();
+    if current == DELEGATE_EXTENSION {
+        return Ok(false);
+    }
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(&path, DELEGATE_EXTENSION)?;
+    tracing::info!("installed delegate extension at {}", path.display());
+    Ok(true)
 }
 
 impl Registry {
@@ -110,13 +148,39 @@ impl Registry {
         let (bus, _) = broadcast::channel(BUS_CAPACITY);
         let session_root = config::data_dir().join("sessions");
         std::fs::create_dir_all(&session_root)?;
-        Ok(Self {
+        let state = config::state_dir();
+        let log = EventLog::open(&state.join("events.jsonl"))?;
+        let (delegate_tx, delegate_rx) = mpsc::unbounded_channel();
+        let mut reg = Self {
             project_root: project_root.to_path_buf(),
             session_root,
             agents,
             bus,
             pi_version,
-        })
+            tracker: Tracker::new(),
+            log,
+            socket_path: None,
+            delegate_tx,
+            delegate_rx: Some(delegate_rx),
+            socket_task: None,
+        };
+        match delegate_socket::bind(&delegate_socket::default_path()).await {
+            Ok(listener) => {
+                reg.socket_path = Some(delegate_socket::default_path());
+                let tx = reg.delegate_tx.clone();
+                reg.socket_task = Some(tokio::spawn(delegate_socket::serve(listener, tx)));
+            }
+            Err(e) => tracing::warn!(
+                "delegate socket unavailable: {e}; agents cannot use the delegate tool"
+            ),
+        }
+        Ok(reg)
+    }
+
+    /// Receive requests from agents' `delegate` tool. Each carries its own
+    /// answer channel; answer it when the target's run settles.
+    pub fn delegate_requests(&mut self) -> Option<mpsc::UnboundedReceiver<Incoming>> {
+        self.delegate_rx.take()
     }
 
     /// Construct from explicit definitions (tests, and the fake-pi harness).
@@ -124,13 +188,212 @@ impl Registry {
         let (bus, _) = broadcast::channel(BUS_CAPACITY);
         let mut agents: Vec<Agent> = agents.into_iter().map(Agent::new).collect();
         agents.sort_by(|a, b| a.def.name.cmp(&b.def.name));
+        let (delegate_tx, delegate_rx) = mpsc::unbounded_channel();
         Self {
             project_root: project_root.to_path_buf(),
             session_root: std::env::temp_dir(),
             agents,
             bus,
             pi_version,
+            tracker: Tracker::new(),
+            log: EventLog::disabled(),
+            socket_path: None,
+            delegate_tx,
+            delegate_rx: Some(delegate_rx),
+            socket_task: None,
         }
+    }
+
+    pub fn event_log_path(&self) -> std::path::PathBuf {
+        self.log.path().to_path_buf()
+    }
+
+    pub fn can_delegate(&self, name: &str) -> bool {
+        self.get(name).map(|a| a.def.can_delegate).unwrap_or(false)
+    }
+
+    /// Hand-offs waiting on an agent.
+    pub fn pending_handoffs(&self, agent: &str) -> usize {
+        self.tracker.pending(agent)
+    }
+
+    /// The newest saved session for `agent` that belongs to this project,
+    /// matching the `cwd` in the session header so a session started
+    /// elsewhere is never resumed here.
+    pub fn resumable_session(&self, agent: &str) -> Option<PathBuf> {
+        let dir = self.session_root.join(agent);
+        let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
+        for entry in std::fs::read_dir(dir).ok()?.flatten() {
+            let path = entry.path();
+            if path.extension().is_none_or(|e| e != "jsonl") {
+                continue;
+            }
+            let mut file = std::io::BufReader::new(std::fs::File::open(&path).ok()?);
+            let mut first = String::new();
+            if std::io::BufRead::read_line(&mut file, &mut first).is_err() || first.is_empty() {
+                continue;
+            }
+            let Ok(v) = serde_json::from_str::<Value>(&first) else {
+                continue;
+            };
+            let cwd = v.get("cwd").and_then(Value::as_str).map(PathBuf::from);
+            if !same_dir(cwd.as_deref(), Some(&self.project_root)) {
+                continue;
+            }
+            let Ok(modified) = entry.metadata().and_then(|m| m.modified()) else {
+                continue;
+            };
+            if best.as_ref().is_none_or(|(t, _)| modified > *t) {
+                best = Some((modified, path));
+            }
+        }
+        best.map(|(_, p)| p)
+    }
+
+    /// Agents with a resumable session for this project.
+    pub fn agents_with_sessions(&self) -> Vec<String> {
+        self.agents
+            .iter()
+            .filter(|a| self.resumable_session(&a.def.name).is_some())
+            .map(|a| a.def.name.clone())
+            .collect()
+    }
+
+    /// Start a hand-off: validate it, send the task to `to` (queued if `to`
+    /// is busy) and remember it so the reply goes back to `from`.
+    pub async fn handoff(
+        &mut self,
+        from: &str,
+        to: &str,
+        task: &str,
+    ) -> Result<(Handoff, Disposition)> {
+        self.handoff_inner(from, to, task, false).await
+    }
+
+    /// A hand-off started by an agent's `delegate` tool.
+    pub async fn handoff_via_tool(
+        &mut self,
+        from: &str,
+        to: &str,
+        task: &str,
+    ) -> Result<(Handoff, Disposition)> {
+        self.handoff_inner(from, to, task, true).await
+    }
+
+    async fn handoff_inner(
+        &mut self,
+        from: &str,
+        to: &str,
+        task: &str,
+        via_tool: bool,
+    ) -> Result<(Handoff, Disposition)> {
+        if self.get(from).is_err() {
+            return Err(Error::UnknownAgent(from.to_string()));
+        }
+        // The user typing `/to` may hand work from any agent; only the
+        // agent-initiated tool needs `can_delegate`.
+        let allowed = !via_tool || self.can_delegate(from);
+        let h = handoff::create(from, to, task, 1, allowed)?.via_tool(via_tool);
+        self.log.log(
+            "handoff",
+            json!({"id": h.id, "from": from, "to": to, "depth": 1, "task": task}),
+        );
+        let disposition = self.send_handoff(&h).await?;
+        Ok((h, disposition))
+    }
+
+    async fn send_handoff(&mut self, h: &Handoff) -> Result<Disposition> {
+        let busy = self.get(&h.to)?.status.running || self.tracker.pending(&h.to) > 0;
+        self.ensure_started(&h.to).await?;
+        let agent = self.get_mut(&h.to)?;
+        let message = handoff::task_message(h);
+        let client = agent.client.as_ref().expect("started");
+        let data = if busy {
+            client
+                .request("follow_up", json!({ "message": message }))
+                .await?
+        } else {
+            client
+                .request(
+                    "prompt",
+                    json!({ "message": message, "streamingBehavior": "followUp" }),
+                )
+                .await?
+        };
+        let d = parse_disposition(&data, "prompt")?;
+        agent.status.running = true;
+        self.tracker.push(h.clone(), !busy);
+        Ok(d)
+    }
+
+    /// A run for `agent` settled. If it was answering a hand-off, the final
+    /// `reply` is posted into the sender's session (a hand-off one level
+    /// deeper, so chains stop at the depth limit).
+    pub async fn settle(&mut self, agent: &str, reply: &str) -> Option<Result<Handoff>> {
+        let done = self.tracker.on_settled(agent)?;
+        let reply = reply.trim();
+        if done.via_tool {
+            // The sender's `delegate` tool call is parked on the socket; the
+            // reply is handed to it by the caller and nothing is posted.
+            return Some(Ok(done));
+        }
+        if reply.is_empty() {
+            self.log.log(
+                "handoff_empty_reply",
+                json!({"id": done.id, "from": done.to, "to": done.from}),
+            );
+            return Some(Err(Error::Handoff(format!(
+                "`{}` finished the hand-off with no reply; nothing was sent back to `{}`",
+                done.to, done.from
+            ))));
+        }
+        self.log.log(
+            "handoff_reply",
+            json!({"id": done.id, "from": done.to, "to": done.from, "depth": done.depth + 1, "chars": reply.len()}),
+        );
+        let back = match handoff::create(&done.to, &done.from, reply, done.depth + 1, true) {
+            Ok(h) => h,
+            Err(e) => return Some(Err(e)),
+        };
+        let message = handoff::reply_message(&done, reply);
+        let busy = self.get(&back.to).ok()?.status.running || self.tracker.pending(&back.to) > 0;
+        self.ensure_started(&back.to).await.ok()?;
+        let target = self.get_mut(&back.to).ok()?;
+        let client = target.client.as_ref()?;
+        let sent = if busy {
+            client
+                .request("follow_up", json!({ "message": message }))
+                .await
+        } else {
+            client
+                .request(
+                    "prompt",
+                    json!({ "message": message, "streamingBehavior": "followUp" }),
+                )
+                .await
+        };
+        match sent {
+            Ok(_) => {
+                target.status.running = true;
+                self.tracker.push(back.clone(), !busy);
+                Some(Ok(back))
+            }
+            Err(e) => Some(Err(e)),
+        }
+    }
+
+    /// A run started for `agent`: the next queued hand-off is now in flight.
+    pub fn note_run_started(&mut self, agent: &str) {
+        self.tracker.on_start(agent);
+    }
+
+    /// Answer a `delegate` socket request after its hand-off completed.
+    pub fn answer_delegate(&self, incoming: Incoming, reply: DelegateReply) {
+        let _ = incoming.answer.send(reply);
+    }
+
+    pub fn project_root(&self) -> &Path {
+        &self.project_root
     }
 
     pub fn pi_version(&self) -> &str {
@@ -167,6 +430,32 @@ impl Registry {
         let project_root = self.project_root.clone();
         let session_root = self.session_root.clone();
         let bus = self.bus.clone();
+        // Everything that needs `&self` before we take `&mut` on one agent.
+        let resumed = self.resumable_session(name);
+        let session_dir = session_root.join(name);
+        std::fs::create_dir_all(&session_dir)?;
+        let env: Vec<(String, String)> = {
+            let mut v = vec![
+                ("PIDORS_AGENT".to_string(), name.to_string()),
+                (
+                    "PIDORS_CAN_DELEGATE".to_string(),
+                    if self.can_delegate(name) { "1" } else { "0" }.to_string(),
+                ),
+            ];
+            if let Some(sock) = &self.socket_path {
+                v.push(("PIDORS_SOCKET".to_string(), sock.display().to_string()));
+                v.push((
+                    "PIDORS_AGENTS".to_string(),
+                    self.agents
+                        .iter()
+                        .filter(|a| a.def.name != name)
+                        .map(|a| a.def.name.clone())
+                        .collect::<Vec<_>>()
+                        .join(","),
+                ));
+            }
+            v
+        };
         let agent = self
             .agents
             .iter_mut()
@@ -177,22 +466,30 @@ impl Registry {
         {
             return Ok(());
         }
-        let session_dir = session_root.join(name);
-        std::fs::create_dir_all(&session_dir)?;
-        let args = pi_args(&agent.def, &project_root, &session_dir);
+        let mut args = pi_args(&agent.def, &project_root, &session_dir);
+        // Resume the newest session for this project, if any.
+        if let Some(session) = &resumed {
+            args.push("--session".into());
+            args.push(session.display().to_string());
+        }
         let cwd = agent_cwd(&agent.def, &project_root);
         let stderr_log = crate::config::state_dir()
             .join("logs")
             .join(format!("{name}.log"));
+        let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
         let client = RpcClient::spawn_opts(
             &crate::rpc::pi_binary(),
             name,
             &args,
             &cwd,
-            &[],
+            &env,
             Some(&stderr_log),
         )
         .await?;
+        self.log.log(
+            "started",
+            json!({"agent": name, "resumed": resumed.is_some()}),
+        );
         let mut rx = client.events();
         let agent_name = name.to_string();
         tokio::spawn(async move {
@@ -407,14 +704,21 @@ impl Registry {
         removed
     }
 
-    /// Stop every process.
+    /// Stop every process and remove the delegate socket.
     pub async fn shutdown(&mut self) {
         for a in &mut self.agents {
             if let Some(c) = a.client.take() {
+                self.log.log("stopped", json!({"agent": a.def.name}));
                 c.kill().await;
             }
             a.status.running = false;
             a.status.started = false;
+        }
+        if let Some(t) = self.socket_task.take() {
+            t.abort();
+        }
+        if let Some(p) = self.socket_path.take() {
+            let _ = std::fs::remove_file(p);
         }
     }
 
@@ -423,6 +727,19 @@ impl Registry {
             .iter_mut()
             .find(|a| a.def.name == name)
             .ok_or_else(|| Error::UnknownAgent(name.to_string()))
+    }
+}
+
+/// Compare two directories by canonical path, falling back to lexical equality.
+fn same_dir(a: Option<&Path>, b: Option<&Path>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => {
+            let ca = std::fs::canonicalize(a).unwrap_or_else(|_| a.to_path_buf());
+            let cb = std::fs::canonicalize(b).unwrap_or_else(|_| b.to_path_buf());
+            ca == cb
+        }
+        (None, None) => true,
+        _ => false,
     }
 }
 

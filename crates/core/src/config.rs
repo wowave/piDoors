@@ -223,6 +223,10 @@ pub fn data_dir() -> PathBuf {
     home_dir().join(".local").join("share").join("pidors")
 }
 
+pub fn home_pi_dir() -> PathBuf {
+    home_dir().join(".pi")
+}
+
 fn home_dir() -> PathBuf {
     std::env::var_os("HOME")
         .map(PathBuf::from)
