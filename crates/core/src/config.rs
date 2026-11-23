@@ -195,6 +195,14 @@ pub fn load_agents(project_root: &Path, global_dir: Option<&Path>) -> Vec<Loaded
         }
     }
 
+    // Generic agents step aside while a team is loaded — including global
+    // overrides of worker/reviewer. A project-level definition keeps its place.
+    if crate::teams::loaded_team(project_root).is_some() {
+        by_name.retain(|(name, la)| {
+            !(matches!(name.as_str(), "worker" | "reviewer")
+                && !matches!(la.source, Source::Project))
+        });
+    }
     by_name.sort_by(|a, b| a.0.cmp(&b.0));
     by_name.into_iter().map(|(_, la)| la).collect()
 }
