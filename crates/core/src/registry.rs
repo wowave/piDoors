@@ -164,9 +164,10 @@ impl Registry {
             delegate_rx: Some(delegate_rx),
             socket_task: None,
         };
-        match delegate_socket::bind(&delegate_socket::default_path()).await {
+        let socket_path = delegate_socket::path_for(project_root);
+        match delegate_socket::bind(&socket_path).await {
             Ok(listener) => {
-                reg.socket_path = Some(delegate_socket::default_path());
+                reg.socket_path = Some(socket_path);
                 let tx = reg.delegate_tx.clone();
                 reg.socket_task = Some(tokio::spawn(delegate_socket::serve(listener, tx)));
             }

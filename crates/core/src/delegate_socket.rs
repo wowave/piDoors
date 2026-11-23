@@ -131,7 +131,25 @@ async fn handle(stream: UnixStream, tx: &mpsc::UnboundedSender<Incoming>) -> std
     Ok(())
 }
 
-/// Default socket path.
+/// Socket path for one project. One pidors per project (a second instance
+/// for the same project takes the socket over if the first is dead, and is
+/// refused the delegate tool otherwise); different projects never collide.
+pub fn path_for(project_root: &Path) -> PathBuf {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    project_root.hash(&mut h);
+    let name = project_root
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("project")
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .take(24)
+        .collect::<String>();
+    crate::config::state_dir().join(format!("pidors-{name}-{:016x}.sock", h.finish()))
+}
+
+/// Default socket path (current directory's project).
 pub fn default_path() -> PathBuf {
-    crate::config::state_dir().join("pidors.sock")
+    path_for(&std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
 }
