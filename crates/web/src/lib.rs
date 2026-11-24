@@ -450,12 +450,31 @@ async fn api_teams(State(st): State<Arc<Shared>>) -> ApiResult {
     let teams = TeamsFile::load_all()?;
     let root = st.reg.lock().await.project_root().to_path_buf();
     let loaded = pidors_core::teams::loaded_team(&root);
-    Ok(Json(json!({ "teams": teams.teams.iter().map(|t| json!({
-        "id": t.id,
-        "title": if t.source.title.is_empty() { t.id.replace('_', " ") } else { t.source.title.clone() },
-        "leader": t.leader.name, "count": 1 + t.members.len(),
-        "loaded": loaded.as_deref() == Some(t.id.as_str())
-    })).collect::<Vec<_>>() })))
+    let person = |p: &pidors_core::teams::Person| {
+        json!({
+            "name": p.name, "alias": p.alias, "role": p.role, "archetype": p.archetype,
+            "agent": pidors_core::teams::Team::agent_name(p),
+        })
+    };
+    let cards: Vec<Value> = teams
+        .teams
+        .iter()
+        .map(|t| {
+            json!({
+                "id": t.id,
+                "title": if t.source.title.is_empty() { t.id.replace('_', " ") } else { t.source.title.clone() },
+                "kind": t.source.kind, "years": t.source.years, "creators": t.source.creators,
+                "setting": t.setting, "mission": t.mission, "dynamics": t.team_dynamics, "notes": t.agent_notes,
+                "leader": person(&t.leader),
+                "leader_style": t.leader.leadership_style,
+                "members": t.members.iter().map(person).collect::<Vec<_>>(),
+                "allies": t.extended_network.iter().map(|a| json!({"name": a.name, "role": a.role})).collect::<Vec<_>>(),
+                "count": 1 + t.members.len(),
+                "loaded": loaded.as_deref() == Some(t.id.as_str()),
+            })
+        })
+        .collect();
+    Ok(Json(json!({ "teams": cards, "loaded": loaded })))
 }
 
 /// A line from the input box.

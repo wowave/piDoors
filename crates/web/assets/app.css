@@ -123,6 +123,33 @@ dialog h2 { font-size: 15px; margin: 0; flex: 1; }
 #palette-list li, #team-list li { padding: 7px 10px; border-radius: 8px; cursor: pointer; display: flex; gap: 10px; align-items: baseline; }
 #palette-list li.active, #palette-list li:hover, #team-list li:hover { background: var(--sel); }
 #palette-list .cmd { color: var(--accent); font-family: ui-monospace, Menlo, monospace; min-width: 70px; }
-#team-list .title { font-weight: 600; }
-#team-list .loaded { color: var(--warn); margin-left: auto; }
-#team-list .muted { font-size: 13px; }
+/* teams dialog: cards */
+dialog.wide { width: min(1120px, 94vw); max-height: 90vh; overflow: auto; }
+dialog .small, .small { font-size: 12px; }
+dialog header p { margin: 4px 0 0; }
+.toolbar { display: flex; align-items: center; gap: 12px; margin: 6px 0 12px; }
+#team-filter { flex: 1; background: var(--bg-alt); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; color: var(--fg); font: inherit; outline: 0; }
+#team-filter:focus { border-color: var(--accent); }
+#team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+.team-card { background: var(--bg-alt); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; transition: border-color .15s; }
+.team-card:hover { border-color: var(--accent); }
+.team-card.loaded { border-color: var(--warn); }
+.team-card header { display: flex; align-items: center; gap: 8px; margin: 0; flex-wrap: wrap; }
+.team-card h3 { font-size: 16px; margin: 0; flex: 1; min-width: 60%; }
+.team-card .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+.team-card .loaded-badge { color: var(--warn); border-color: var(--warn); }
+.team-card .source { font-size: 12px; }
+.team-card .mission { margin: 0; font-size: 14px; color: var(--fg); }
+.team-card .people { display: flex; flex-wrap: wrap; gap: 6px; }
+.team-card .chip { font-size: 12px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--border); line-height: 1.3; }
+.team-card .chip.leader { border-color: var(--accent); }
+.team-card .chip b { font-weight: 600; }
+.team-card .chip .role { color: var(--muted); }
+.team-card .chip .muted { font-size: 11px; }
+.team-card details { font-size: 13px; color: var(--muted); }
+.team-card details summary { cursor: pointer; color: var(--accent); user-select: none; }
+.team-card details p { margin: 6px 0 0; }
+.team-card details b { color: var(--fg); font-weight: 600; }
+.team-card footer { display: flex; align-items: center; gap: 10px; margin-top: auto; padding-top: 6px; }
+.team-card button.primary { background: var(--accent); color: var(--bg); border: 0; border-radius: 8px; padding: 6px 12px; font: inherit; font-weight: 600; cursor: pointer; }
+.team-card button.primary:hover { filter: brightness(1.1); }

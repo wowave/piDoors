@@ -54,10 +54,19 @@
   <ul id="palette-list"></ul>
 </dialog>
 
-<dialog id="teams">
-  <header><h2>Preset teams</h2><button id="teams-close" class="link">close · Esc</button></header>
-  <p class="muted">Loading a team writes its agents into <code>.agents/</code> in this project and replaces the team currently loaded.</p>
-  <ul id="team-list"></ul>
+<dialog id="teams" class="wide">
+  <header>
+    <div>
+      <h2>Preset teams</h2>
+      <p class="muted small">Pick a crew. Loading writes one agent per character into <code>.agents/</code> in this project and replaces the team currently loaded. Generic <code>worker</code>/<code>reviewer</code> step aside until <code>/team off</code>.</p>
+    </div>
+    <button id="teams-close" class="link">close · Esc</button>
+  </header>
+  <div class="toolbar">
+    <input id="team-filter" placeholder="Filter by title, character, role or source…" autocomplete="off">
+    <span id="team-filter-count" class="muted small"></span>
+  </div>
+  <div id="team-grid"></div>
 </dialog>
 </body>
 </html>

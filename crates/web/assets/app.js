@@ -7,7 +7,7 @@
     usage: $("#chat-usage"), teamInfo: $("#team-info"), input: $("#input"), prompt: $("#prompt-label"), toast: $("#toast"),
     status: $("#statusbar"), counts: $("#counts"), version: $("#pi-version"),
     help: $("#help"), helpText: $("#help-text"), palette: $("#palette"), paletteInput: $("#palette-input"),
-    paletteList: $("#palette-list"), teams: $("#teams"), teamList: $("#team-list"), suggest: $("#suggest"),
+    paletteList: $("#palette-list"), teams: $("#teams"), teamGrid: $("#team-grid"), teamFilter: $("#team-filter"), teamFilterCount: $("#team-filter-count"), suggest: $("#suggest"),
   };
 
   const state = {
@@ -255,21 +255,66 @@
     el.paletteList.dataset.first = items[0]?.command || "";
   }
 
+  // ---------------------------------------------------------------- teams
+  let teamCards = [];
+  function teamCard(t) {
+    const card = document.createElement("article");
+    card.className = "team-card" + (t.loaded ? " loaded" : "");
+    card.dataset.id = t.id;
+    card.dataset.text = [t.id, t.title, t.kind, t.years, t.creators, t.leader.name, t.leader.alias, t.leader.role, ...t.members.flatMap((m) => [m.name, m.alias, m.role])].join(" ").toLowerCase();
+    const head = document.createElement("header");
+    head.innerHTML = `<h3>${escapeHtml(t.title)}</h3><span class="badge">${t.count} agents</span>${t.loaded ? '<span class="badge loaded-badge">● loaded</span>' : ""}`;
+    const src = document.createElement("div"); src.className = "source muted";
+    src.textContent = [t.kind, t.years].filter(Boolean).join(" · ") + (t.creators ? ` — ${t.creators}` : "");
+    const mission = document.createElement("p"); mission.className = "mission"; mission.textContent = t.mission || t.setting;
+    const people = document.createElement("div"); people.className = "people";
+    const chip = (p, isLeader) => {
+      const c = document.createElement("span"); c.className = "chip" + (isLeader ? " leader" : "");
+      c.innerHTML = `<b>${escapeHtml(p.alias || p.name)}</b>${p.alias ? ` <span class="muted">${escapeHtml(p.name)}</span>` : ""}<br><span class="role">${escapeHtml(p.role)}</span>`;
+      c.title = p.archetype;
+      return c;
+    };
+    people.appendChild(chip(t.leader, true));
+    for (const m of t.members) people.appendChild(chip(m, false));
+    const more = document.createElement("details");
+    more.innerHTML = `<summary>About the team</summary>
+      ${t.setting ? `<p><b>Setting.</b> ${escapeHtml(t.setting)}</p>` : ""}
+      ${t.leader_style ? `<p><b>How ${escapeHtml(t.leader.alias || t.leader.name)} leads.</b> ${escapeHtml(t.leader_style)}</p>` : ""}
+      ${t.dynamics ? `<p><b>Dynamics.</b> ${escapeHtml(t.dynamics)}</p>` : ""}
+      ${t.allies?.length ? `<p><b>Also around.</b> ${t.allies.map((a) => `${escapeHtml(a.name)} (${escapeHtml(a.role)})`).join(", ")}</p>` : ""}
+      ${t.notes ? `<p class="muted"><b>Good for.</b> ${escapeHtml(t.notes)}</p>` : ""}`;
+    const foot = document.createElement("footer");
+    const btn = document.createElement("button"); btn.className = "primary";
+    btn.textContent = t.loaded ? "restart this team" : `load ${t.id}`;
+    btn.onclick = async (e) => { e.stopPropagation(); await loadTeam(t.id); };
+    const mono = document.createElement("span"); mono.className = "muted small"; mono.textContent = t.id;
+    foot.append(btn, mono);
+    card.append(head, src, mission, people, more, foot);
+    card.onclick = (e) => { if (e.target.tagName !== "SUMMARY" && !more.contains(e.target)) more.open = !more.open; };
+    return card;
+  }
+  async function loadTeam(id) {
+    el.teams.close();
+    await submit(`/team ${id}`);
+    setState(await api("/api/state", undefined, "GET"));
+    await refreshTranscript(state.selected, true);
+  }
+  function renderTeamGrid(filter = "") {
+    const f = filter.trim().toLowerCase();
+    const shown = teamCards.filter((t) => !f || t.dataset.text.includes(f));
+    for (const c of teamCards) c.classList.toggle("hidden", !shown.includes(c));
+    el.teamFilterCount.textContent = `${shown.length} of ${teamCards.length} teams`;
+  }
   async function openTeams() {
     try {
       const { teams } = await api("/api/teams", undefined, "GET");
-      el.teamList.innerHTML = "";
-      for (const t of teams) {
-        const li = document.createElement("li");
-        const title = document.createElement("span"); title.className = "title"; title.textContent = t.id;
-        const sub = document.createElement("span"); sub.className = "muted"; sub.textContent = `${t.title} · ${t.count} agents, led by ${t.leader}`;
-        li.append(title, sub);
-        if (t.loaded) { const m = document.createElement("span"); m.className = "loaded"; m.textContent = "● loaded"; li.appendChild(m); }
-        li.onclick = async () => { el.teams.close(); await submit(`/team ${t.id}`); setState(await api("/api/state", undefined, "GET")); await refreshTranscript(state.selected, true); };
-        el.teamList.appendChild(li);
-      }
+      el.teamGrid.innerHTML = "";
+      teamCards = teams.map(teamCard);
+      el.teamGrid.append(...teamCards);
+      renderTeamGrid(el.teamFilter.value);
     } catch (e) { toast(e.message); }
     el.teams.showModal();
+    el.teamFilter.focus();
   }
 
   // ------------------------------------------------ completions ("/" menu)
@@ -378,6 +423,8 @@
   $("#help-close").onclick = () => el.help.close();
   $("#btn-teams").onclick = openTeams;
   $("#teams-close").onclick = () => el.teams.close();
+  el.teamFilter.addEventListener("input", () => renderTeamGrid(el.teamFilter.value));
+  el.teamFilter.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); const first = teamCards.find((c) => !c.classList.contains("hidden")); if (first) loadTeam(first.dataset.id || first.querySelector("footer .small").textContent); } });
   el.palette.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { el.palette.close(); return; }
     if (e.key === "Enter") {
