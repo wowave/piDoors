@@ -304,8 +304,12 @@
   async function loadTeam(id) {
     el.teams.close();
     await submit(`/team ${id}`);
-    const s = await fetchState(); if (s) setState(s);
-    await refreshTranscript(state.selected, true);
+    const s = await fetchState();
+    if (s) setState(s);
+    // Open the dialogue with the team's leader.
+    const leader = s?.team?.leader_agent;
+    if (leader && state.agents.some((a) => a.name === leader)) await select(leader);
+    else await refreshTranscript(state.selected, true);
   }
   function renderTeamGrid(filter = "") {
     const f = filter.trim().toLowerCase();

@@ -397,7 +397,9 @@ async fn api_state(State(st): State<Arc<Shared>>) -> Json<Value> {
         "id": t.id, "title": if t.source.title.is_empty() { t.id.replace('_', " ") } else { t.source.title.clone() },
         "kind": t.source.kind, "years": t.source.years, "creators": t.source.creators,
         "setting": t.setting, "mission": t.mission, "dynamics": t.team_dynamics,
-        "leader": t.leader.name, "leader_alias": t.leader.alias, "members": t.members.len() + 1,
+        "leader": t.leader.name, "leader_alias": t.leader.alias,
+        "leader_agent": pidors_core::teams::Team::agent_name(&t.leader),
+        "members": t.members.len() + 1,
     }));
     drop(reg);
     Json(json!({

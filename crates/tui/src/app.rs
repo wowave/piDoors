@@ -249,6 +249,13 @@ impl App {
         }
     }
 
+    /// Select an agent by name, if it exists.
+    pub fn select_named(&mut self, name: &str) {
+        if let Some(i) = self.rows.iter().position(|r| r.name == name) {
+            self.select(i);
+        }
+    }
+
     pub fn select_next(&mut self) {
         self.select((self.selected + 1).min(self.rows.len().saturating_sub(1)));
     }

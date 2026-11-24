@@ -403,6 +403,12 @@ async fn perform(
             match result {
                 Ok(names) => {
                     reload(app, reg);
+                    if let Some(leader) = reg
+                        .current_team()
+                        .map(|t| pidors_core::teams::Team::agent_name(&t.leader))
+                    {
+                        app.select_named(&leader);
+                    }
                     app.note_team_loaded(&id, &names);
                 }
                 Err(e) => {
