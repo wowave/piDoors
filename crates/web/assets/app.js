@@ -27,6 +27,14 @@
   // ---------------------------------------------------------------- state
   function current() { return state.agents.find((a) => a.name === state.selected); }
 
+  let stateSeq = 0; // increments per request; a late response never overwrites a newer one
+  async function fetchState() {
+    const seq = ++stateSeq;
+    const s = await api("/api/state", undefined, "GET");
+    if (seq !== stateSeq) return null; // superseded
+    return s;
+  }
+
   function setState(s) {
     state.agents = s.agents; state.commands = s.commands; state.helpText = s.help; state.team = s.team;
     renderTeamInfo();
@@ -216,7 +224,7 @@
       const r = await api("/api/command", { agent: a.name, text, steer });
       if (r.message) toast(r.message);
       state.follow = true;
-      if (text.startsWith("/team") || text.startsWith("/reload")) setState(await api("/api/state", undefined, "GET"));
+      if (text.startsWith("/team") || text.startsWith("/reload")) { const s = await fetchState(); if (s) setState(s); }
       await refreshTranscript(a.name, true);
     } catch (e) { toast(e.message); }
   }
@@ -296,7 +304,7 @@
   async function loadTeam(id) {
     el.teams.close();
     await submit(`/team ${id}`);
-    setState(await api("/api/state", undefined, "GET"));
+    const s = await fetchState(); if (s) setState(s);
     await refreshTranscript(state.selected, true);
   }
   function renderTeamGrid(filter = "") {
@@ -378,7 +386,7 @@
     es.addEventListener("status", (e) => { const p = JSON.parse(e.data); state.agents = p.agents; renderSidebar(); renderHeader(); renderCounts(); });
     es.addEventListener("agent", (e) => { const p = JSON.parse(e.data); scheduleRefresh(p.agent); });
     es.addEventListener("toast", (e) => toast(JSON.parse(e.data).text));
-    es.addEventListener("reset", async () => { setState(await api("/api/state", undefined, "GET")); state.transcripts.clear(); await refreshTranscript(state.selected, true); });
+    es.addEventListener("reset", async () => { const s = await fetchState(); if (!s) return; setState(s); state.transcripts.clear(); await refreshTranscript(state.selected, true); });
     es.onerror = () => setTimeout(connect, 1000);
   }
 
@@ -443,6 +451,7 @@
   // ------------------------------------------------------------------ boot
   (async () => {
     setState(await api("/api/state", undefined, "GET"));
+    stateSeq++;
     connect();
     if (state.selected) await refreshTranscript(state.selected, true);
     el.input.focus();

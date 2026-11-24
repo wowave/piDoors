@@ -496,6 +496,9 @@ async fn api_command(State(st): State<Arc<Shared>>, Json(body): Json<Value>) -> 
     }
     let parsed = command::parse(&text);
     let mut reg = st.reg.lock().await;
+    // Sent only after `publish` rebuilt the rows, so a page that re-fetches
+    // its state on reset never sees the previous team.
+    let mut reset_needed = false;
     let reply: String = match parsed {
         Parsed::Help => command::help_text(),
         Parsed::Quit => {
@@ -512,7 +515,7 @@ async fn api_command(State(st): State<Arc<Shared>>, Json(body): Json<Value>) -> 
         }
         Parsed::Reload => {
             let removed = reg.reload();
-            let _ = st.tx.send(Push::Reset);
+            reset_needed = true;
             if removed.is_empty() { "reloaded agent definitions".into() } else { format!("reloaded; removed {}", removed.join(", ")) }
         }
         Parsed::Agents => "agent definitions live in .agents/ (project) and ~/.config/pidors/agents/ (global); edit, then /reload".into(),
@@ -525,14 +528,14 @@ async fn api_command(State(st): State<Arc<Shared>>, Json(body): Json<Value>) -> 
             let team = teams.get(&id).cloned().ok_or_else(|| ApiError(format!("no team named {id}")))?;
             let names = pidors_core::teams::load_team(&PathBuf::from(reg.project_root()), &team)?;
             let _ = reg.reload();
-            let _ = st.tx.send(Push::Reset);
+            reset_needed = true;
             format!("loaded team {id}: {}", names.join(", "))
         }
         Parsed::TeamOff => {
             let id = pidors_core::teams::loaded_team(reg.project_root()).ok_or_else(|| ApiError("no team loaded".into()))?;
             let removed = pidors_core::teams::unload_team(reg.project_root(), &id)?;
             let _ = reg.reload();
-            let _ = st.tx.send(Push::Reset);
+            reset_needed = true;
             format!("removed team {id}: {}", removed.join(", "))
         }
         Parsed::Handoff { to, task } => {
@@ -570,6 +573,9 @@ async fn api_command(State(st): State<Arc<Shared>>, Json(body): Json<Value>) -> 
     drop(reg);
     if !reply.is_empty() {
         publish(&st).await;
+        if reset_needed {
+            let _ = st.tx.send(Push::Reset);
+        }
         return Ok(Json(json!({ "ok": true, "message": reply })));
     }
     send_prompt(&st, &agent, &text, steer).await
