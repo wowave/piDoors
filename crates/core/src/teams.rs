@@ -220,7 +220,6 @@ impl Team {
                 n
             })
             .collect();
-        let roster = roster_text(&people, &names);
         people
             .iter()
             .zip(names.iter())
@@ -229,7 +228,18 @@ impl Team {
                 let is_leader = i == 0;
                 AgentDef {
                     name: name.clone(),
-                    prompt: self.persona_prompt(p, is_leader, &roster),
+                    prompt: {
+                        // Everyone knows the leader in depth (members) and all the
+                        // others in detail (leader and members alike).
+                        let leader_name = names[0].clone();
+                        let roster = roster_text(&people, &names, i);
+                        let leader_card = if is_leader {
+                            String::new()
+                        } else {
+                            person_card(&self.leader, &leader_name, true)
+                        };
+                        self.persona_prompt(p, is_leader, &roster, &leader_card)
+                    },
                     model: None,
                     tools: Some(TEAM_AGENT_TOOLS.iter().map(|s| s.to_string()).collect()),
                     cwd: None,
@@ -241,7 +251,13 @@ impl Team {
             .collect()
     }
 
-    fn persona_prompt(&self, p: &Person, is_leader: bool, roster: &str) -> String {
+    fn persona_prompt(
+        &self,
+        p: &Person,
+        is_leader: bool,
+        roster: &str,
+        leader_card: &str,
+    ) -> String {
         let title = if self.source.title.is_empty() {
             self.id.replace('_', " ")
         } else {
@@ -305,7 +321,7 @@ impl Team {
             && !p.dynamic_with_leader.eq_ignore_ascii_case("n/a")
         {
             s.push_str(&format!(
-                "\nRelationship with the leader ({}): {}\n",
+                "\nYour relationship with the leader ({}): {}\n",
                 self.leader.name,
                 fold(&p.dynamic_with_leader)
             ));
@@ -317,9 +333,17 @@ impl Team {
                 fold(&self.team_dynamics)
             ));
         }
+        if !is_leader && !leader_card.is_empty() {
+            s.push_str(&format!("\nYour leader:\n{leader_card}"));
+        }
         if !roster.is_empty() {
             s.push_str(&format!(
-                "\nYour team (agents you can address by name):\n{roster}"
+                "\n{}:\n{roster}",
+                if is_leader {
+                    "Your team — the people you lead (address them by agent name)"
+                } else {
+                    "Your teammates — the people you work with (address them by agent name)"
+                }
             ));
         }
         s.push_str(if is_leader {
@@ -342,26 +366,80 @@ fn section(out: &mut String, title: &str, items: &[String]) {
     }
 }
 
-fn roster_text(people: &[&Person], names: &[String]) -> String {
+/// A person as a teammate should know them: who, what they do, what they are
+/// like, what they are good and bad at, how they relate to the leader.
+fn person_card(p: &Person, agent: &str, is_leader: bool) -> String {
+    let mut s = format!(
+        "- `{agent}` — {}{}, {}",
+        p.name,
+        if p.alias.is_empty() {
+            String::new()
+        } else {
+            format!(" (\"{}\")", p.alias)
+        },
+        if is_leader {
+            "the leader".to_string()
+        } else {
+            p.role.clone()
+        }
+    );
+    if !p.archetype.is_empty() {
+        s.push_str(&format!("\n  Archetype: {}", sentence(&fold(&p.archetype))));
+    }
+    let line = |title: &str, items: &[String]| -> Option<String> {
+        let items: Vec<&String> = items.iter().filter(|i| !i.trim().is_empty()).collect();
+        (!items.is_empty()).then(|| {
+            format!(
+                "\n  {title}: {}",
+                items.iter().map(|i| fold(i)).collect::<Vec<_>>().join("; ")
+            )
+        })
+    };
+    for (title, items) in [
+        ("Good at", &p.expertise),
+        ("Personality", &p.personality),
+        ("Quirks", &p.quirks),
+        ("Weaknesses", &p.weaknesses),
+    ] {
+        if let Some(l) = line(title, items) {
+            s.push_str(&l);
+        }
+    }
+    if !p.motivation.trim().is_empty() {
+        s.push_str(&format!("\n  Wants: {}", sentence(&fold(&p.motivation))));
+    }
+    if !p.speaking_style.is_empty() {
+        s.push_str(&format!(
+            "\n  Speaks: {}",
+            sentence(&fold(&p.speaking_style))
+        ));
+    }
+    if !is_leader
+        && !p.dynamic_with_leader.trim().is_empty()
+        && !p.dynamic_with_leader.eq_ignore_ascii_case("n/a")
+    {
+        s.push_str(&format!(
+            "\n  With the leader: {}",
+            sentence(&fold(&p.dynamic_with_leader))
+        ));
+    }
+    if is_leader && !p.leadership_style.trim().is_empty() {
+        s.push_str(&format!(
+            "\n  Leads by: {}",
+            sentence(&fold(&p.leadership_style))
+        ));
+    }
+    s
+}
+
+/// Everyone on the team except the person at `reader`, in detail.
+fn roster_text(people: &[&Person], names: &[String], reader: usize) -> String {
     people
         .iter()
         .zip(names)
         .enumerate()
-        .map(|(i, (p, n))| {
-            let who = if p.alias.is_empty() {
-                p.name.clone()
-            } else {
-                format!("{} \"{}\"", p.name, p.alias)
-            };
-            format!(
-                "- `{n}` — {who}, {}",
-                if i == 0 {
-                    "leader".to_string()
-                } else {
-                    p.role.clone()
-                }
-            )
-        })
+        .filter(|(i, _)| *i != reader)
+        .map(|(i, (p, n))| person_card(p, n, i == 0))
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -587,6 +665,25 @@ mod tests {
         assert!(defs[1].prompt.contains("the Professor"));
         assert!(defs[1].prompt.contains("`nairobi`"));
         assert!(defs[0].prompt.contains("Leadership style"));
+        // The leader knows each member in depth; members know the leader and each other.
+        assert!(
+            defs[0]
+                .prompt
+                .contains("`berlin` — Andrés de Fonollosa (\"Berlin\")")
+        );
+        assert!(
+            defs[0]
+                .prompt
+                .contains("Weaknesses: Megalomania endangers the no-kill rule")
+        );
+        assert!(defs[1].prompt.contains("Your leader:\n- `the-professor`"));
+        assert!(defs[1].prompt.contains("Leads by:"));
+        assert!(defs[1].prompt.contains("Your teammates"));
+        assert!(
+            !defs[1].prompt.contains("- `berlin` —"),
+            "a member is not listed as its own teammate"
+        );
+        assert!(!defs[0].prompt.contains("Your leader:"));
         // Every name is a valid agent name.
         for n in &names {
             assert!(
