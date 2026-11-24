@@ -93,8 +93,12 @@ pub fn pi_args(def: &AgentDef, _project_root: &Path, session_dir: &Path) -> Vec<
         // An explicit allowlist would hide the extension-provided `delegate`
         // tool, so name it too when the agent may delegate.
         let mut list = tools.clone();
-        if def.can_delegate && !list.iter().any(|t| t == "delegate") {
-            list.push("delegate".into());
+        if def.can_delegate {
+            for tool in ["delegate", "convene"] {
+                if !list.iter().any(|t| t == tool) {
+                    list.push(tool.into());
+                }
+            }
         }
         args.push("--tools".into());
         args.push(list.join(","));
@@ -444,6 +448,6 @@ mod tests {
         let mut d = reviewer.clone();
         d.can_delegate = true;
         let a = pi_args(&d, Path::new("."), Path::new("/s"));
-        assert!(a.contains(&"read,grep,find,ls,mcp__*,delegate".to_string()));
+        assert!(a.contains(&"read,grep,find,ls,mcp__*,delegate,convene".to_string()));
     }
 }

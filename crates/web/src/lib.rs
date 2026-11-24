@@ -155,9 +155,25 @@ async fn event_loop(
             req = async { match delegate_rx.as_mut() { Some(r) => r.recv().await, None => std::future::pending().await } } => {
                 let Some(incoming) = req else { continue };
                 let mut reg = st.reg.lock().await;
-                match reg.handoff_via_tool(&incoming.request.from, &incoming.request.to, &incoming.request.task).await {
-                    Ok((h, _)) => { waiting.entry(h.to.clone()).or_default().push(incoming); }
-                    Err(e) => { let _ = incoming.answer.send(DelegateReply::err(e.to_string())); }
+                let is_convene = incoming.request.kind == "convene";
+                let result = if is_convene {
+                    // Answered at once: the members' takes arrive in the leader's chat later.
+                    reg.convene(&incoming.request.from, &incoming.request.task).await.map(|m| (m, None))
+                } else {
+                    reg.handoff_via_tool(&incoming.request.from, &incoming.request.to, &incoming.request.task)
+                        .await
+                        .map(|(h, _)| (vec![], Some(h)))
+                };
+                match result {
+                    Ok((_members, Some(h))) => waiting.entry(h.to.clone()).or_default().push(incoming),
+                    Ok((members, None)) => {
+                        let _ = incoming.answer.send(
+                            DelegateReply::ok(format!("convened: {}", members.join(", "))).with_members(members),
+                        );
+                    }
+                    Err(e) => {
+                        let _ = incoming.answer.send(DelegateReply::err(e.to_string()));
+                    }
                 }
                 drop(reg);
                 publish(&st).await;
@@ -225,7 +241,7 @@ async fn handle_event(st: &Shared, ev: AgentEvent, waiting: &mut HashMap<String,
                         });
                         match parked {
                             Some(incoming) => {
-                                reg.answer_delegate(incoming, DelegateReply::ok(reply));
+                                reg.answer_delegate(incoming, DelegateReply::ok(reply.clone()));
                                 parked_toast = Some(format!("{} replied to {}", h.to, h.from));
                             }
                             None => notice(
@@ -263,7 +279,16 @@ async fn handle_event(st: &Shared, ev: AgentEvent, waiting: &mut HashMap<String,
                     }
                 }
             }
+            let round = reg.round_settled(&agent, &reply).await;
             drop(reg);
+            if let Some(leader) = round {
+                notice(
+                    st,
+                    &leader,
+                    Level::Info,
+                    "↩ round-table complete — synthesising the team's takes",
+                );
+            }
             if let Some(t) = parked_toast {
                 let _ = st.tx.send(Push::Toast { text: t });
             }
@@ -502,6 +527,23 @@ async fn api_command(State(st): State<Arc<Shared>>, Json(body): Json<Value>) -> 
                 if r.name != agent { r.unread = true; }
             }
             format!("handed to {}", h.to)
+        }
+        Parsed::Round { topic } => {
+            let members = reg.convene(&agent, &topic).await?;
+            notice(&st, &agent, Level::Info, format!("→ round-table with {}: {topic}", members.join(", ")));
+            for m in &members {
+                notice(&st, m, Level::Info, format!("← round-table from {agent}: {topic}"));
+            }
+            st.rows.lock().unwrap().iter_mut().for_each(|r| {
+                if members.contains(&r.name) {
+                    r.running = true;
+                    r.started = true;
+                    if r.name != agent {
+                        r.unread = true;
+                    }
+                }
+            });
+            format!("round-table with {}", members.join(", "))
         }
         Parsed::Unknown(c) => format!("unknown command {c} — /help"),
         Parsed::Prompt => String::new(),

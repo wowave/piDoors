@@ -44,13 +44,35 @@ function ask(payload: unknown): Promise<DelegateResult> {
 export default function (pi: ExtensionAPI) {
 	if (!SOCKET || !CAN) return;
 	pi.registerTool({
+		name: "convene",
+		label: "convene",
+		description:
+			`Put a question to the whole team at once. Every teammate (${AGENTS.join(", ") || "(none)"}) answers in parallel; ` +
+			`their takes are then delivered to you together to synthesise. Use for questions that concern everyone.`,
+		parameters: Type.Object({
+			topic: Type.String({ description: "The question or problem for the team" }),
+		}),
+		async execute(_toolCallId, params: { topic: string }) {
+			let res: DelegateResult & { members?: string[] };
+			try {
+				res = await ask({ type: "convene", from: process.env.PIDORS_AGENT, topic: params.topic });
+			} catch (e) {
+				return { content: [{ type: "text", text: `convene failed: ${(e as Error).message}` }] };
+			}
+			if (!res.ok) return { content: [{ type: "text", text: res.error ?? "convene failed" }] };
+			return {
+				content: [{ type: "text", text: `Round-table convened with ${res.members?.join(", ") ?? "the team"}. Their takes will arrive in your chat shortly; wait for them before synthesising.` }],
+			};
+		},
+	});
+	pi.registerTool({
 		name: "delegate",
 		label: "delegate",
 		description:
 			`Hand a task to another agent in this pidors session and wait for its reply. ` +
 			`Available agents: ${AGENTS.join(", ") || "(none)"}. ` +
 			`Use this when a task is better done by a specialist (for example a code review by \`reviewer\`). ` +
-			`The reply is returned as the tool result. Chains are limited to 3 hops.`,
+			`The reply is returned as the tool result. Chains are limited to 3 hops. For the whole team at once, use \`convene\`.`,
 		parameters: Type.Object({
 			to: Type.String({ description: "Target agent name" }),
 			task: Type.String({ description: "Self-contained description of what to do" }),

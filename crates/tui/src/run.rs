@@ -167,10 +167,26 @@ async fn drive(
             req = async { match delegate_rx.as_mut() { Some(r) => r.recv().await, None => std::future::pending().await } } => {
                 let Some(incoming) = req else { continue };
                 dirty = true;
-                match reg.handoff_via_tool(&incoming.request.from, &incoming.request.to, &incoming.request.task).await {
-                    Ok((h, _)) => {
+                let is_convene = incoming.request.kind == "convene";
+                let result = if is_convene {
+                    reg.convene(&incoming.request.from, &incoming.request.task).await.map(|m| (m, None))
+                } else {
+                    reg.handoff_via_tool(&incoming.request.from, &incoming.request.to, &incoming.request.task)
+                        .await
+                        .map(|(h, _)| (Vec::new(), Some(h)))
+                };
+                match result {
+                    Ok((_members, Some(h))) => {
                         app.note_handoff_sent(&h, false);
                         waiting.entry(h.to.clone()).or_default().push(incoming);
+                    }
+                    Ok((members, None)) => {
+                        let from = incoming.request.from.clone();
+                        let topic = incoming.request.task.clone();
+                        app.note_round(&from, &members, &topic);
+                        let _ = incoming.answer.send(
+                            DelegateReply::ok(format!("convened: {}", members.join(", "))).with_members(members),
+                        );
                     }
                     Err(e) => {
                         app.note_error(&incoming.request.from, format!("delegate refused: {e}"));
@@ -212,6 +228,15 @@ async fn after_event(
         "agent_start" => reg.note_run_started(&ev.agent),
         "agent_settled" => {
             let reply = app.take_reply(&ev.agent);
+            if let Some(leader) = reg.round_settled(&ev.agent, &reply).await {
+                app.toast(format!("{leader}: round-table complete"));
+                if let Some(v) = app.views.get_mut(&leader) {
+                    v.transcript.notice(
+                        Level::Info,
+                        "↩ round-table complete — synthesising the team's takes",
+                    );
+                }
+            }
             if let Some(outcome) = reg.settle(&ev.agent, &reply).await {
                 match outcome {
                     Ok(h) if h.via_tool => {
@@ -384,6 +409,16 @@ async fn perform(
                     let who = app.selected_name().to_string();
                     app.note_error(&who, format!("/team: {e}"));
                 }
+            }
+        }
+        Effect::Round { topic } => {
+            let from = app.selected_name().to_string();
+            match reg.convene(&from, &topic).await {
+                Ok(members) => {
+                    app.note_round(&from, &members, &topic);
+                    app.toast(format!("round-table with {}", members.join(", ")));
+                }
+                Err(e) => app.note_error(&from, format!("/round: {e}")),
             }
         }
         Effect::UnloadTeam => {

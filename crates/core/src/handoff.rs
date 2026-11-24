@@ -93,12 +93,56 @@ pub fn reply_message(h: &Handoff, reply: &str) -> String {
     )
 }
 
+/// A round-table: one topic sent to every member; when all have replied,
+/// the replies are posted to the leader.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Round {
+    pub leader: String,
+    pub topic: String,
+    /// Members still working.
+    pub pending: Vec<String>,
+    /// Replies so far, in arrival order.
+    pub replies: Vec<(String, String)>,
+}
+
+impl Round {
+    pub fn message(leader: &str, topic: &str) -> String {
+        format!(
+            "[round-table convened by {leader}] {topic}\n\nGive your own take, in character and in a few sentences. All replies go back to {leader}, who synthesises."
+        )
+    }
+
+    /// Record a reply; `Some(summary)` when the round is complete.
+    pub fn reply(&mut self, member: &str, text: &str) -> Option<String> {
+        if !self.pending.iter().any(|p| p == member) {
+            return None;
+        }
+        self.pending.retain(|p| p != member);
+        self.replies
+            .push((member.to_string(), text.trim().to_string()));
+        if !self.pending.is_empty() {
+            return None;
+        }
+        let mut s = format!(
+            "[round-table on: {}] {} replies:",
+            self.topic,
+            self.replies.len()
+        );
+        for (who, text) in &self.replies {
+            s.push_str(&format!("\n\n— {} said:\n{}", who, text));
+        }
+        s.push_str("\n\nSynthesise the round-table for the user, in character.");
+        Some(s)
+    }
+}
+
 /// Hand-offs in flight, per target agent. A target may be busy when a
 /// hand-off arrives; the task is queued (follow-up) and completes on the
 /// settle of *its* run, so each entry remembers whether its run started.
 #[derive(Debug, Default)]
 pub struct Tracker {
     queues: std::collections::HashMap<String, Vec<(Handoff, bool)>>,
+    pub rounds: Vec<Round>,
 }
 
 impl Tracker {
@@ -137,7 +181,35 @@ impl Tracker {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.queues.values().all(Vec::is_empty)
+        self.queues.values().all(Vec::is_empty) && self.rounds.is_empty()
+    }
+
+    /// Route a finished run's reply to any round waiting on `agent`.
+    /// Returns the leader to notify when a round completed.
+    pub fn round_reply(&mut self, agent: &str, text: &str) -> Option<String> {
+        let mut done = None;
+        for r in &mut self.rounds {
+            if r.pending.iter().any(|p| p == agent) {
+                if let Some(summary) = r.reply(agent, text) {
+                    r.replies.clear();
+                    r.topic = summary; // carry the summary out
+                    done = Some(r.leader.clone());
+                }
+                break;
+            }
+        }
+        // Completed rounds are removed by the caller once the summary is read.
+        done
+    }
+
+    /// Take the summary of the completed round for `leader`, dropping it.
+    pub fn take_round_summary(&mut self, leader: &str) -> Option<String> {
+        let idx = self
+            .rounds
+            .iter()
+            .position(|r| r.leader == leader && r.pending.is_empty())?;
+        let r = self.rounds.remove(idx);
+        Some(r.topic)
     }
 }
 
@@ -175,6 +247,25 @@ mod tests {
         assert_ne!(a.id, b.id);
         assert!(t.is_empty());
         assert_eq!(t.pending("reviewer"), 0);
+    }
+
+    #[test]
+    fn round_table_collects_and_completes() {
+        let mut t = Tracker::new();
+        t.rounds.push(Round {
+            leader: "house".into(),
+            topic: "diagnosis?".into(),
+            pending: vec!["cameron".into(), "foreman".into()],
+            replies: vec![],
+        });
+        assert_eq!(t.round_reply("cameron", " lupus? "), None);
+        assert_eq!(t.round_reply("chase", "x"), None, "not part of the round");
+        assert!(t.round_reply("foreman", "vasculitis").is_some());
+        let summary = t.take_round_summary("house").unwrap();
+        assert!(summary.starts_with("[round-table on: diagnosis?] 2 replies:"));
+        assert!(summary.contains("— cameron said:\nlupus?"));
+        assert!(summary.contains("vasculitis"));
+        assert!(t.take_round_summary("house").is_none());
     }
 
     #[test]

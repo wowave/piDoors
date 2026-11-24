@@ -35,6 +35,10 @@ pub const COMMANDS: &[(&str, &str)] = &[
         "/team",
         "/team [id]         list preset teams, or load one as this project's agents; /team off",
     ),
+    (
+        "/round",
+        "/round <topic>      put a question to every teammate at once (from the leader's chat)",
+    ),
     ("/reload", "/reload            re-read agent files"),
     ("/help", "/help              toggle this help"),
     ("/quit", "/quit              leave pidors"),
@@ -79,6 +83,10 @@ pub enum Effect {
     },
     /// `/team off`.
     UnloadTeam,
+    /// `/round <topic>`: put a question to every teammate from the selected agent.
+    Round {
+        topic: String,
+    },
 }
 
 /// Scrolling state for one agent's chat.
@@ -437,6 +445,26 @@ impl App {
         }
     }
 
+    /// A round-table was convened from `leader`'s chat.
+    pub fn note_round(&mut self, leader: &str, members: &[String], topic: &str) {
+        for (who, msg) in std::iter::once((
+            leader,
+            format!("→ round-table with {}: {topic}", members.join(", ")),
+        ))
+        .chain(
+            members
+                .iter()
+                .map(|m| (m.as_str(), format!("← round-table from {leader}: {topic}"))),
+        ) {
+            if let Some(v) = self.views.get_mut(who) {
+                v.transcript.notice(Level::Info, msg);
+            }
+        }
+        for m in members {
+            self.set_unread(m, m != leader);
+        }
+    }
+
     pub fn note_error(&mut self, agent: &str, msg: String) {
         if let Some(v) = self.views.get_mut(agent) {
             v.transcript.notice(Level::Error, msg.clone());
@@ -731,6 +759,22 @@ impl App {
                 self.views.get_mut(&name).expect("view").editor.clear();
                 Effect::EditAgent {
                     name: parts.next().map(String::from),
+                }
+            }
+            Some("/round") => {
+                self.views.get_mut(&name).expect("view").editor.clear();
+                let topic = [parts.next(), parts.next()]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                if topic.trim().is_empty() {
+                    self.toast("/round <topic>");
+                    Effect::None
+                } else {
+                    Effect::Round {
+                        topic: topic.trim().to_string(),
+                    }
                 }
             }
             Some("/team") => {

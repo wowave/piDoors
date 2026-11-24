@@ -13,7 +13,11 @@ use tokio_stream::wrappers::UnixListenerStream;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DelegateRequest {
+    #[serde(rename = "type")]
+    pub kind: String,
     pub from: String,
+    /// Target agent; ignored for `convene`.
+    #[serde(default)]
     pub to: String,
     pub task: String,
 }
@@ -24,6 +28,9 @@ pub struct DelegateReply {
     pub ok: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply: Option<String>,
+    /// For `convene`: the teammates who were asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub members: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
@@ -33,14 +40,21 @@ impl DelegateReply {
         Self {
             ok: true,
             reply: Some(reply),
+            members: None,
             error: None,
         }
+    }
+
+    pub fn with_members(mut self, members: Vec<String>) -> Self {
+        self.members = Some(members);
+        self
     }
 
     pub fn err(msg: impl Into<String>) -> Self {
         Self {
             ok: false,
             reply: None,
+            members: None,
             error: Some(msg.into()),
         }
     }

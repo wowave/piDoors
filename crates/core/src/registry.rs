@@ -14,7 +14,7 @@ use crate::{
     config::{self, AgentDef, LoadedAgent, Source},
     delegate_socket::{self, DelegateReply, Incoming},
     eventlog::EventLog,
-    handoff::{self, Handoff, Tracker},
+    handoff::{self, Handoff, Round, Tracker},
     rpc::{RpcClient, RpcEvent, agent_cwd, check_pi_version, pi_args},
 };
 
@@ -390,6 +390,106 @@ impl Registry {
             }
             Err(e) => Some(Err(e)),
         }
+    }
+
+    /// Convene a round-table: `leader` puts `topic` to every other agent.
+    /// Members run in parallel; when all have replied, the replies are posted
+    /// into the leader's session. Returns the members convened.
+    pub async fn convene(&mut self, leader: &str, topic: &str) -> Result<Vec<String>> {
+        if self.get(leader).is_err() {
+            return Err(Error::UnknownAgent(leader.to_string()));
+        }
+        if topic.trim().is_empty() {
+            return Err(Error::Handoff("a round-table needs a topic".into()));
+        }
+        if !self.can_delegate(leader) {
+            return Err(Error::Handoff(format!(
+                "`{leader}` is not allowed to convene (can_delegate = false)"
+            )));
+        }
+        let members: Vec<String> = self
+            .agents
+            .iter()
+            .map(|a| a.def.name.clone())
+            .filter(|n| n != leader)
+            .collect();
+        if members.is_empty() {
+            return Err(Error::Handoff("no teammates to convene".into()));
+        }
+        self.log.log(
+            "round",
+            json!({"leader": leader, "members": members, "topic": topic}),
+        );
+        let message = handoff::Round::message(leader, topic);
+        for m in &members {
+            let busy = self.get(m)?.status.running || self.tracker.pending(m) > 0;
+            self.ensure_started(m).await?;
+            let agent = self.get_mut(m)?;
+            let client = agent.client.as_ref().expect("started");
+            let _ = if busy {
+                client
+                    .request("follow_up", json!({ "message": message }))
+                    .await?
+            } else {
+                client
+                    .request(
+                        "prompt",
+                        json!({ "message": message, "streamingBehavior": "followUp" }),
+                    )
+                    .await?
+            };
+            agent.status.running = true;
+        }
+        self.tracker.rounds.push(Round {
+            leader: leader.to_string(),
+            topic: topic.trim().to_string(),
+            pending: members.clone(),
+            replies: Vec::new(),
+        });
+        Ok(members)
+    }
+
+    /// A run for `agent` settled with `reply`: feed any round waiting on it.
+    /// Returns the leader whose round just completed (the summary has been
+    /// queued into their session).
+    pub async fn round_settled(&mut self, agent: &str, reply: &str) -> Option<String> {
+        let leader = self.tracker.round_reply(agent, reply)?;
+        let summary = self.tracker.take_round_summary(&leader)?;
+        self.log.log(
+            "round_complete",
+            json!({"leader": leader, "chars": summary.len()}),
+        );
+        let busy = self.get(&leader).ok()?.status.running || self.tracker.pending(&leader) > 0;
+        if self.ensure_started(&leader).await.is_err() {
+            return None;
+        }
+        let target = self.get_mut(&leader).ok()?;
+        let client = target.client.as_ref()?;
+        let sent = if busy {
+            client
+                .request("follow_up", json!({ "message": summary }))
+                .await
+        } else {
+            client
+                .request(
+                    "prompt",
+                    json!({ "message": summary, "streamingBehavior": "followUp" }),
+                )
+                .await
+        };
+        if sent.is_ok() {
+            target.status.running = true;
+        }
+        Some(leader)
+    }
+
+    /// Rounds in progress.
+    pub fn rounds(&self) -> Vec<(String, String, usize)> {
+        self.tracker
+            .rounds
+            .iter()
+            .map(|r| (r.leader.clone(), r.topic.clone(), r.pending.len()))
+            .collect()
     }
 
     /// A run started for `agent`: the next queued hand-off is now in flight.

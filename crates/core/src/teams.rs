@@ -233,7 +233,8 @@ impl Team {
                     model: None,
                     tools: Some(TEAM_AGENT_TOOLS.iter().map(|s| s.to_string()).collect()),
                     cwd: None,
-                    can_delegate: is_leader,
+                    // Everyone may hand work out; the prompt says to whom.
+                    can_delegate: true,
                     isolated: false,
                 }
             })
@@ -322,9 +323,9 @@ impl Team {
             ));
         }
         s.push_str(if is_leader {
-            "\nStay in character. You have read-only tools (read, grep, find, ls) and the `delegate` tool to hand tasks to teammates; their reply comes back as the tool result. Address the user as yourself."
+            "\nStay in character. You have read-only tools (read, grep, find, ls), the `delegate` tool to hand a task to one teammate (their reply comes back as the tool result) and the `convene` tool to put a question to the whole team at once and get everyone's take. You are the leader: before answering a substantive question on your own, involve the team — delegate to the teammate whose expertise applies, or convene a round-table when the question concerns everyone. Incorporate what they say; disagree in character where your persona would."
         } else {
-            "\nStay in character. You have read-only tools (read, grep, find, ls). Address the user and your teammates as yourself."
+            "\nStay in character. You have read-only tools (read, grep, find, ls) and the `delegate` tool to hand a task to a teammate or to report to the leader; their reply comes back as the tool result. Use it when a task genuinely belongs to someone else — your stated partner, rival or the leader — not for everything. Address the user and your teammates as yourself."
         });
         s
     }
@@ -578,7 +579,9 @@ mod tests {
         assert!(names.contains(&"berlin"));
         assert!(names.contains(&"nairobi"));
         assert!(defs[0].can_delegate);
-        assert!(!defs[1].can_delegate);
+        assert!(defs[1].can_delegate);
+        assert!(defs[0].prompt.contains("convene"));
+        assert!(defs[1].prompt.contains("delegate"));
         let tools: Vec<String> = TEAM_AGENT_TOOLS.iter().map(|s| s.to_string()).collect();
         assert_eq!(defs[1].tools.as_deref(), Some(&tools[..]));
         assert!(defs[1].prompt.contains("the Professor"));

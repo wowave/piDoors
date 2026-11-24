@@ -111,6 +111,15 @@ then dark. Logs never touch the screen: each agent's pi stderr goes to
   `delegate` tool (installed by pidors as a pi extension, inert outside
   pidors). It hands a task to another agent and receives the reply as the
   tool result. `worker` can delegate; `reviewer` cannot.
+- **Anyone on a team may delegate** (members get the tool too, with a prompt
+  rule to use it only for tasks that genuinely belong to someone else).
+- **Leaders consult by default**: the leader prompt tells them to involve the
+  team before answering a substantive question alone.
+- **Round-table** — `/round <topic>` in the leader's chat, or the leader's
+  `convene` tool — sends the topic to every teammate in parallel; when all
+  have replied, their takes are delivered to the leader together to synthesise.
+  You see `→ round-table with …`, each member's `← round-table from …`, and
+  `↩ round-table complete` in the leader's chat.
 - A chain of replies is cut after **3 hops**; the refusal appears as a notice.
 - Every hand-off, reply, and process start/stop is appended to
   `~/.local/state/pidors/events.jsonl`.

@@ -10,9 +10,18 @@ pub enum Parsed {
     Reload,
     Agents,
     Teams,
-    TeamLoad { id: String },
+    TeamLoad {
+        id: String,
+    },
     TeamOff,
-    Handoff { to: String, task: String },
+    Handoff {
+        to: String,
+        task: String,
+    },
+    /// `/round <topic>`: convene a round-table from the leader's chat.
+    Round {
+        topic: String,
+    },
     Unknown(String),
 }
 
@@ -20,6 +29,10 @@ pub const COMMANDS: &[(&str, &str)] = &[
     (
         "/to",
         "/to <agent> <task>  hand a task to another agent; its reply is posted back here",
+    ),
+    (
+        "/round",
+        "/round <topic>      put a question to every teammate at once (from the leader's chat)",
     ),
     (
         "/new",
@@ -70,6 +83,19 @@ pub fn parse(text: &str) -> Parsed {
             },
             _ => Parsed::Unknown("/to <agent> <task>".into()),
         },
+        // The topic is everything after the command (the splitn(3) already cut
+        // it into a first word and the rest; rejoin them).
+        Some("/round") => match (parts.next(), parts.next()) {
+            (Some(first), rest) => Parsed::Round {
+                topic: std::iter::once(first)
+                    .chain(rest)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .trim()
+                    .to_string(),
+            },
+            _ => Parsed::Unknown("/round <topic>".into()),
+        },
         Some(c) if c.starts_with('/') => Parsed::Unknown(c.to_string()),
         _ => Parsed::Prompt,
     }
@@ -112,6 +138,12 @@ mod tests {
         assert_eq!(
             parse("/to reviewer"),
             Parsed::Unknown("/to <agent> <task>".into())
+        );
+        assert_eq!(
+            parse("/round dx?"),
+            Parsed::Round {
+                topic: "dx?".into()
+            }
         );
         assert_eq!(parse("/nope x"), Parsed::Unknown("/nope".into()));
         assert_eq!(parse("fix the bug /to in a comment"), Parsed::Prompt);
