@@ -34,14 +34,14 @@ button.link:hover { text-decoration: underline; }
 #agents .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #agents .meta { padding-left: 2px; grid-column: 1 / -1; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* running agent: the name gently breathes ±5% in size, constant rhythm. */
-.name.working, #chat-name.working { display: inline-block; color: var(--accent); animation: breathe 1.6s ease-in-out infinite alternate; transform-origin: left center; will-change: transform; }
-@keyframes breathe { from { transform: scale(1); } to { transform: scale(1.05); } }
+.name.working, #chat-name.working { display: inline-block; color: var(--accent); animation: breathe 2.4s ease-in-out infinite alternate; transform-origin: left center; will-change: transform; }
+@keyframes breathe { from { transform: scale(1); } to { transform: scale(1.03); } }
 @media (prefers-reduced-motion: reduce) { .name.working, #chat-name.working { animation: none; } }
 #agents .badge.running { color: var(--accent); }
 #agents .badge { align-self: center; font-size: 11px; }
 #agents .badge.unread { color: var(--warn); font-weight: 700; }
 #agents .badge.running { color: var(--accent); }
-@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } } /* streaming cursor only */
+
 .sidebar-footer { display: flex; gap: 14px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--border); font-size: 13px; }
 .sidebar-footer .muted { margin-left: auto; font-size: 12px; }
 
@@ -63,7 +63,7 @@ button.link:hover { text-decoration: underline; }
 .block.user { display: grid; grid-template-columns: 22px 1fr; gap: 6px; color: var(--user); white-space: pre-wrap; }
 .block.user::before { content: "▸"; color: var(--user); font-weight: 700; }
 .block.assistant { }
-.block.assistant.streaming .md::after { content: "▌"; color: var(--accent); animation: pulse 0.9s steps(2) infinite; }
+.block.assistant.streaming .md::after { content: "▌"; color: var(--accent); opacity: 0.9; } /* steady: a blinking cursor restarted on every frame reads as flicker */
 .block.thinking { color: var(--muted); font-style: italic; padding: 2px 0 2px 28px; }
 .block.thinking::before { content: "∙ thinking: "; font-style: normal; }
 .block.thinking .head { cursor: pointer; user-select: none; }

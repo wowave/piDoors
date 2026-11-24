@@ -162,11 +162,22 @@
 
   function escapeHtml(s) { return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 
+  /** Incremental: a block's DOM node is kept while its content is unchanged, so
+   *  streaming only touches the one block that is growing and nothing flickers. */
   function renderChat(blocks, expanded, structureChanged) {
     const atBottom = el.chat.scrollHeight - el.chat.scrollTop - el.chat.clientHeight < 40;
-    const inner = document.createElement("div"); inner.className = "inner";
-    blocks.forEach((b, i) => inner.appendChild(renderBlock(b, i, expanded)));
-    el.chat.replaceChildren(inner);
+    let inner = el.chat.querySelector(".inner");
+    if (!inner) { inner = document.createElement("div"); inner.className = "inner"; el.chat.replaceChildren(inner); }
+    const existing = [...inner.children];
+    blocks.forEach((b, i) => {
+      const key = JSON.stringify(b) + "\u0000" + (expanded.has(`${b.type}:${i}:${b.id || ""}`) ? "1" : "0");
+      const cur = existing[i];
+      if (cur && cur.__key === key) return; // unchanged: keep the node (and its animations)
+      const node = renderBlock(b, i, expanded);
+      node.__key = key;
+      if (cur) inner.replaceChild(node, cur); else inner.appendChild(node);
+    });
+    for (const extra of existing.slice(blocks.length)) extra.remove();
     if (state.follow || atBottom || structureChanged) el.chat.scrollTop = el.chat.scrollHeight;
   }
 
