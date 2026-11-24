@@ -65,8 +65,8 @@
                   Object.assign(document.createElement("span"), { className: "badge" }),
                   Object.assign(document.createElement("span"), { className: "meta" }));
         li.onclick = () => select(a.name);
-        byName.delete(a.name);
       }
+      byName.delete(a.name); // seen: not stale
       if (el.agents.children[i] !== li) el.agents.insertBefore(li, el.agents.children[i] ?? null);
       li.classList.toggle("selected", a.name === state.selected);
       const nameEl = li.querySelector(".name");
