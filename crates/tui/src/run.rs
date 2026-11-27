@@ -169,9 +169,9 @@ async fn drive(
                 dirty = true;
                 let is_convene = incoming.request.kind == "convene";
                 let result = if is_convene {
-                    reg.convene(&incoming.request.from, &incoming.request.task).await.map(|m| (m, None))
+                    reg.convene(&incoming.request.from, incoming.request.text()).await.map(|m| (m, None))
                 } else {
-                    reg.handoff_via_tool(&incoming.request.from, &incoming.request.to, &incoming.request.task)
+                    reg.handoff_via_tool(&incoming.request.from, &incoming.request.to, incoming.request.text())
                         .await
                         .map(|(h, _)| (Vec::new(), Some(h)))
                 };
@@ -182,7 +182,7 @@ async fn drive(
                     }
                     Ok((members, None)) => {
                         let from = incoming.request.from.clone();
-                        let topic = incoming.request.task.clone();
+                        let topic = incoming.request.text().to_string().clone();
                         app.note_round(&from, &members, &topic);
                         let _ = incoming.answer.send(
                             DelegateReply::ok(format!("convened: {}", members.join(", "))).with_members(members),

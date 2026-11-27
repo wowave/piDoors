@@ -19,7 +19,22 @@ pub struct DelegateRequest {
     /// Target agent; ignored for `convene`.
     #[serde(default)]
     pub to: String,
+    /// The task; for `convene` the topic (also accepted as `topic`).
+    #[serde(default)]
     pub task: String,
+    #[serde(default)]
+    pub topic: String,
+}
+
+impl DelegateRequest {
+    /// Task text, whichever field carried it.
+    pub fn text(&self) -> &str {
+        if !self.task.is_empty() {
+            &self.task
+        } else {
+            &self.topic
+        }
+    }
 }
 
 /// Answer sent back on the socket once the hand-off completed.

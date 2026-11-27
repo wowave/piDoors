@@ -55,7 +55,7 @@ export default function (pi: ExtensionAPI) {
 		async execute(_toolCallId, params: { topic: string }) {
 			let res: DelegateResult & { members?: string[] };
 			try {
-				res = await ask({ type: "convene", from: process.env.PIDORS_AGENT, topic: params.topic });
+				res = await ask({ type: "convene", from: process.env.PIDORS_AGENT, to: "", task: params.topic, topic: params.topic });
 			} catch (e) {
 				return { content: [{ type: "text", text: `convene failed: ${(e as Error).message}` }] };
 			}

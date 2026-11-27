@@ -437,7 +437,7 @@ impl Engine {
     pub async fn handle_delegate(&mut self, incoming: Incoming) {
         let req = &incoming.request;
         if req.kind == "convene" {
-            let res = self.reg.convene(&req.from, &req.task).await;
+            let res = self.reg.convene(&req.from, req.text()).await;
             match res {
                 Ok(members) => {
                     self.notice(
@@ -466,7 +466,7 @@ impl Engine {
         } else {
             match self
                 .reg
-                .handoff_via_tool(&req.from, &req.to, &req.task)
+                .handoff_via_tool(&req.from, &req.to, req.text())
                 .await
             {
                 Ok((h, _)) => {
