@@ -5,6 +5,7 @@
 //! crate is UI-agnostic; the TUI, the web GUI and the mac app are all thin
 //! shells over it.
 
+pub mod chat;
 pub mod command;
 pub mod config;
 pub mod delegate_socket;
@@ -14,6 +15,7 @@ pub mod eventlog;
 pub mod handoff;
 pub mod registry;
 pub mod rpc;
+pub mod sessions;
 pub mod teams;
 pub mod transcript;
 

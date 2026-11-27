@@ -52,6 +52,20 @@ button.link:hover { text-decoration: underline; }
 #chat-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 #team-info { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 560px; }
 #team-info b { color: var(--fg); font-weight: 600; }
+#chat-title b { color: var(--fg); font-weight: 600; }
+button.primary { background: var(--accent); color: var(--bg); border: 0; border-radius: 8px; padding: 6px 12px; font: inherit; font-weight: 600; cursor: pointer; }
+button.primary:hover { filter: brightness(1.1); }
+#chat-list { list-style: none; margin: 10px 0 0; padding: 0; max-height: 60vh; overflow: auto; }
+#chat-list li { display: grid; grid-template-columns: 28px 1fr auto; gap: 12px; align-items: baseline; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+#chat-list li:hover, #chat-list li.current { background: var(--sel); }
+#chat-list li.current { outline: 1px solid var(--border); }
+#chat-list .n { color: var(--muted); font-variant-numeric: tabular-nums; }
+#chat-list .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#chat-list .title.new { color: var(--muted); font-weight: 400; }
+#chat-list .meta { grid-column: 2 / -1; color: var(--muted); font-size: 12px; }
+#chat-list .meta .team { color: var(--accent); }
+#chat-list .del { color: var(--muted); background: none; border: 0; cursor: pointer; font: inherit; font-size: 12px; }
+#chat-list .del:hover { color: var(--error); }
 #chat-state.running { color: var(--accent); }
 .spacer { flex: 1; }
 #chat-usage { font-variant-numeric: tabular-nums; }

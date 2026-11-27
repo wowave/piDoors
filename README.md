@@ -155,6 +155,7 @@ block, `Ctrl+Enter` expand it. Colours follow `PIDORS_THEME=light|dark`, then
 | `/team [id]` · `/team off` | list / load a preset team, or remove the loaded one |
 | `/agents [name]` | (TUI) create or edit an agent definition in `$EDITOR`; where they live |
 | `/new` | fresh session for this agent |
+| `/newchat` · `/chats [n]` | start a new chat · list chats or switch to the n-th |
 | `/reload` | re-read agent files |
 | `/help` · `/quit` | help · leave |
 
@@ -240,6 +241,22 @@ one, and only files pidors generated. While a team is loaded, `worker` and
 **Your own teams:** `~/.config/pidors/teams/*.yaml`, same schema
 (documented at the top of `crates/core/src/teams.rs`; later files override
 bundled teams with the same `id`).
+
+## Chats and history
+
+A **chat** is one conversation with the project's team — every agent's
+session in it — created together and tied to the team that was loaded. It is
+saved automatically as you talk and named after your first message.
+
+- **chats** in the GUI sidebar (or `/chats`) lists this project's chats:
+  title, date, team, agents involved; the current one is marked. Click one
+  to switch back to it — every agent resumes its session from that chat,
+  and the chat's team is loaded if it differs.
+- **New chat** (or `/newchat`) starts fresh: every agent begins a new
+  session; the old chat stays in the list.
+- `/chats <n>` switches to the n-th chat from the command line.
+- Sessions that existed before chats were introduced are kept as
+  "Earlier conversations".
 
 ## Sessions
 

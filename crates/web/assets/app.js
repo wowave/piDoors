@@ -7,7 +7,7 @@
     usage: $("#chat-usage"), teamInfo: $("#team-info"), input: $("#input"), prompt: $("#prompt-label"), toast: $("#toast"),
     status: $("#statusbar"), counts: $("#counts"), version: $("#pi-version"),
     help: $("#help"), helpText: $("#help-text"), palette: $("#palette"), paletteInput: $("#palette-input"),
-    paletteList: $("#palette-list"), teams: $("#teams"), teamGrid: $("#team-grid"), teamFilter: $("#team-filter"), teamFilterCount: $("#team-filter-count"), suggest: $("#suggest"),
+    paletteList: $("#palette-list"), chats: $("#chats"), chatList: $("#chat-list"), chatTitle: $("#chat-title"), teams: $("#teams"), teamGrid: $("#team-grid"), teamFilter: $("#team-filter"), teamFilterCount: $("#team-filter-count"), suggest: $("#suggest"),
   };
 
   const state = {
@@ -37,7 +37,8 @@
 
   function setState(s) {
     state.agents = s.agents; state.commands = s.commands; state.helpText = s.help; state.team = s.team;
-    renderTeamInfo();
+    if (s.chat) state.chat = s.chat;
+    renderTeamInfo(); renderChatTitle();
     el.version.textContent = "pi " + s.pi_version;
     el.helpText.textContent = s.help;
     if (!state.selected || !state.agents.some((a) => a.name === state.selected)) {
@@ -52,6 +53,42 @@
     el.teamInfo.classList.remove("hidden");
     el.teamInfo.innerHTML = `<b>${escapeHtml(t.title)}</b> · team ${escapeHtml(t.id)} · ${t.members} agents led by ${escapeHtml(t.leader)}${t.leader_alias ? ` (“${escapeHtml(t.leader_alias)}”)` : ""} — ${escapeHtml(t.mission)}`;
     el.teamInfo.title = [t.kind && `${t.kind}${t.years ? `, ${t.years}` : ""}`, t.creators, t.setting, "", "How the team works: " + t.dynamics].filter(Boolean).join("\n");
+  }
+
+  function renderChatTitle() {
+    const c = state.chat;
+    if (!c) { el.chatTitle.classList.add("hidden"); return; }
+    el.chatTitle.classList.remove("hidden");
+    el.chatTitle.innerHTML = `chat <b>${escapeHtml(c.title || "(new chat)")}</b> · ${c.date}${c.agents?.length ? ` · ${c.agents.length} agent${c.agents.length > 1 ? "s" : ""}` : ""}`;
+  }
+
+  async function openChats() {
+    try {
+      const { chats } = await api("/api/chats", undefined, "GET");
+      el.chatList.innerHTML = "";
+      for (const c of chats) {
+        const li = document.createElement("li"); li.className = c.current ? "current" : ""; li.dataset.id = c.id;
+        const n = document.createElement("span"); n.className = "n"; n.textContent = String(c.n).padStart(2, " ");
+        const title = document.createElement("span"); title.className = "title" + (c.title ? "" : " new"); title.textContent = c.title || "(new chat)";
+        const meta = document.createElement("span"); meta.className = "meta";
+        meta.innerHTML = `${c.date}${c.team ? ` · team <span class="team">${escapeHtml(c.team)}</span>` : ""}${c.agents?.length ? ` · ${c.agents.map(escapeHtml).join(", ")}` : ""}`;
+        li.append(n, title);
+        if (!c.current) {
+          const del = document.createElement("button"); del.className = "del"; del.textContent = "delete";
+          del.onclick = async (e) => { e.stopPropagation(); await api("/api/chats/delete", { id: c.id }); await openChats(); };
+          li.appendChild(del);
+        }
+        li.appendChild(meta);
+        li.onclick = async () => { if (c.current) return; el.chats.close(); const r = await api("/api/chats/switch", { id: c.id }); if (r.chat) toast(`chat ${r.chat.n}: ${r.chat.title || "(new chat)"}`); };
+        el.chatList.appendChild(li);
+      }
+    } catch (e) { toast(e.message); }
+    if (!el.chats.open) el.chats.showModal();
+  }
+
+  async function newChat() {
+    el.chats.close();
+    try { const r = await api("/api/chats/new", {}); toast(`new chat ${r.chat.n}`); } catch (e) { toast(e.message); }
   }
 
   function renderSidebar() {
@@ -401,6 +438,8 @@
     es.addEventListener("status", (e) => { const p = JSON.parse(e.data); state.agents = p.agents; renderSidebar(); renderHeader(); renderCounts(); });
     es.addEventListener("agent", (e) => { const p = JSON.parse(e.data); scheduleRefresh(p.agent); });
     es.addEventListener("toast", (e) => toast(JSON.parse(e.data).text));
+    es.addEventListener("chat", (e) => { state.chat = JSON.parse(e.data).chat; renderChatTitle(); });
+    es.addEventListener("select", async (e) => { const a = JSON.parse(e.data).agent; if (state.agents.some((x) => x.name === a)) await select(a); });
     es.addEventListener("reset", async () => { const s = await fetchState(); if (!s) return; setState(s); state.transcripts.clear(); await refreshTranscript(state.selected, true); });
     es.onerror = () => setTimeout(connect, 1000);
   }
@@ -443,6 +482,9 @@
   el.chat.addEventListener("scroll", () => { state.follow = el.chat.scrollHeight - el.chat.scrollTop - el.chat.clientHeight < 40; });
 
   $("#btn-help").onclick = () => el.help.showModal();
+  $("#btn-chats").onclick = openChats;
+  $("#chats-close").onclick = () => el.chats.close();
+  $("#btn-new-chat").onclick = newChat;
   $("#help-close").onclick = () => el.help.close();
   $("#btn-teams").onclick = openTeams;
   $("#teams-close").onclick = () => el.teams.close();

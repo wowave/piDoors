@@ -17,6 +17,7 @@
     </header>
     <ul id="agents" aria-label="Agents"></ul>
     <footer class="sidebar-footer">
+      <button id="btn-chats" class="link" title="/chats">chats</button>
       <button id="btn-teams" class="link" title="/team">teams</button>
       <button id="btn-help" class="link" title="/help (Ctrl+K)">help</button>
       <span class="muted" id="counts"></span>
@@ -28,6 +29,7 @@
       <div id="chat-title">
         <h1 id="chat-name">—</h1>
         <div id="team-info" class="muted hidden"></div>
+        <div id="chat-title" class="muted small hidden"></div>
       </div>
       <span id="chat-state" class="muted"></span>
       <span class="spacer"></span>
@@ -52,6 +54,21 @@
 <dialog id="palette">
   <input id="palette-input" placeholder="Type a command… (Esc to close)" autocomplete="off">
   <ul id="palette-list"></ul>
+</dialog>
+
+<dialog id="chats">
+  <header>
+    <div>
+      <h2>Chats</h2>
+      <p class="muted small">Each chat is one conversation with the team — every agent's session in it. Pick one to continue it, or start fresh.</p>
+    </div>
+    <button id="chats-close" class="link">close · Esc</button>
+  </header>
+  <div class="toolbar">
+    <button id="btn-new-chat" class="primary">New chat</button>
+    <span class="muted small">The current chat is saved automatically as you talk.</span>
+  </div>
+  <ul id="chat-list"></ul>
 </dialog>
 
 <dialog id="teams" class="wide">

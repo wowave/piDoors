@@ -33,6 +33,9 @@ pub enum Error {
     #[error("teams: {0}")]
     Teams(String),
 
+    #[error("chat: {0}")]
+    Chat(String),
+
     #[error("hand-off refused: {0}")]
     Handoff(String),
 

@@ -22,6 +22,14 @@ pub enum Parsed {
     Round {
         topic: String,
     },
+    /// `/newchat`: start a fresh chat (every agent starts a fresh session).
+    NewChat,
+    /// `/chats`: list this project's chats.
+    Chats,
+    /// `/chat <n or id>`: switch to a chat.
+    ChatSwitch {
+        id: String,
+    },
     Unknown(String),
 }
 
@@ -29,6 +37,14 @@ pub const COMMANDS: &[(&str, &str)] = &[
     (
         "/to",
         "/to <agent> <task>  hand a task to another agent; its reply is posted back here",
+    ),
+    (
+        "/newchat",
+        "/newchat            start a new chat: every agent starts a fresh session",
+    ),
+    (
+        "/chats",
+        "/chats [n]          list this project's chats, or switch with /chats <n>",
     ),
     (
         "/round",
@@ -85,6 +101,13 @@ pub fn parse(text: &str) -> Parsed {
         },
         // The topic is everything after the command (the splitn(3) already cut
         // it into a first word and the rest; rejoin them).
+        Some("/newchat") => Parsed::NewChat,
+        Some("/chats") => match parts.next() {
+            Some(n) if !n.trim().is_empty() => Parsed::ChatSwitch {
+                id: n.trim().to_string(),
+            },
+            _ => Parsed::Chats,
+        },
         Some("/round") => match (parts.next(), parts.next()) {
             (Some(first), rest) => Parsed::Round {
                 topic: std::iter::once(first)

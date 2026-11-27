@@ -36,6 +36,14 @@ pub const COMMANDS: &[(&str, &str)] = &[
         "/team [id]         list preset teams, or load one as this project's agents; /team off",
     ),
     (
+        "/newchat",
+        "/newchat            start a new chat: every agent starts a fresh session",
+    ),
+    (
+        "/chats",
+        "/chats [n]          list this project's chats, or switch with /chats <n>",
+    ),
+    (
         "/round",
         "/round <topic>      put a question to every teammate at once (from the leader's chat)",
     ),
@@ -86,6 +94,12 @@ pub enum Effect {
     /// `/round <topic>`: put a question to every teammate from the selected agent.
     Round {
         topic: String,
+    },
+    /// `/newchat`, `/chats`, `/chats <n>`.
+    NewChat,
+    ListChats,
+    SwitchChat {
+        id: String,
     },
 }
 
@@ -768,6 +782,19 @@ impl App {
                     name: parts.next().map(String::from),
                 }
             }
+            Some("/newchat") => {
+                self.views.get_mut(&name).expect("view").editor.clear();
+                Effect::NewChat
+            }
+            Some("/chats") => {
+                self.views.get_mut(&name).expect("view").editor.clear();
+                match parts.next() {
+                    Some(n) if !n.trim().is_empty() => Effect::SwitchChat {
+                        id: n.trim().to_string(),
+                    },
+                    _ => Effect::ListChats,
+                }
+            }
             Some("/round") => {
                 self.views.get_mut(&name).expect("view").editor.clear();
                 let topic = [parts.next(), parts.next()]
@@ -996,12 +1023,13 @@ mod tests {
     fn completion_of_commands_and_agents() {
         let mut a = app();
         type_text(&mut a, "/ne");
-        assert_eq!(a.completions("/ne"), ["/new"]);
+        assert_eq!(a.completions("/new"), ["/new", "/newchat"]);
         assert_eq!(a.completions("/to wo"), ["/to worker"]);
         assert_eq!(a.completions("plain"), Vec::<String>::new());
+        a.selected_view().editor.set("/newc");
         let e = a.handle_key(key(KeyCode::Tab, KeyModifiers::NONE), 20);
         assert_eq!(e, Effect::None);
-        assert_eq!(a.views["reviewer"].editor.text(), "/new");
+        assert_eq!(a.views["reviewer"].editor.text(), "/newchat");
     }
 
     #[test]

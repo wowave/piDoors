@@ -324,6 +324,7 @@ impl App {
                 }
             }
             Push::Toast { text } => self.toast(text),
+            Push::Chat { .. } => {}
             Push::Reset => {
                 // Keep selection if the agent still exists; a Select may follow.
                 if let Some(sel) = &self.selected
@@ -667,15 +668,19 @@ impl App {
                 self.submit(&text, true, ctx);
             }
             let _ = shift_enter;
-            if resp.has_focus() && up && !self.input.contains('\n') && self.suggest.is_none()
-                && let Some(a) = self.selected.clone() {
-                    let h = self.history.get(&a).cloned().unwrap_or_default();
-                    if !h.is_empty() {
-                        let pos = self.history_pos.entry(a.clone()).or_insert(h.len());
-                        *pos = pos.saturating_sub(1).min(h.len().saturating_sub(1));
-                        self.input = h[*pos].clone();
-                    }
+            if resp.has_focus()
+                && up
+                && !self.input.contains('\n')
+                && self.suggest.is_none()
+                && let Some(a) = self.selected.clone()
+            {
+                let h = self.history.get(&a).cloned().unwrap_or_default();
+                if !h.is_empty() {
+                    let pos = self.history_pos.entry(a.clone()).or_insert(h.len());
+                    *pos = pos.saturating_sub(1).min(h.len().saturating_sub(1));
+                    self.input = h[*pos].clone();
                 }
+            }
             // Autocomplete while typing a "/" word.
             if resp.has_focus() {
                 self.update_suggest();

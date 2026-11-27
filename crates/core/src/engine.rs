@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 use crate::{
     AgentEvent, AgentStatus, Error, Registry, Result,
+    chat::{Chat, ChatStore},
     command::{self, Parsed},
     config::MAX_HANDOFF_DEPTH,
     delegate_socket::{DelegateReply, Incoming},
@@ -46,6 +47,24 @@ pub enum Push {
     Select {
         agent: String,
     },
+    /// The active chat changed (new, switched).
+    Chat {
+        chat: ChatInfo,
+    },
+}
+
+/// A chat as lists show it.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ChatInfo {
+    pub id: String,
+    /// 1-based position in the newest-first list, for `/chats <n>`.
+    pub n: usize,
+    pub title: String,
+    pub date: String,
+    pub team: Option<String>,
+    /// Agents that have spoken in this chat.
+    pub agents: Vec<String>,
+    pub current: bool,
 }
 
 /// A team as the pickers show it.
@@ -85,6 +104,8 @@ pub struct Engine {
     waiting: HashMap<String, Vec<Incoming>>,
     outbox: VecDeque<Push>,
     cwd: PathBuf,
+    chats: ChatStore,
+    chat: Option<Chat>,
 }
 
 impl Engine {
@@ -109,14 +130,164 @@ impl Engine {
             let _ = reg.refresh_state(&name).await;
         }
         let rows = reg.statuses();
-        Ok(Self {
+        let chats = ChatStore::open(cwd)?;
+        let _ = chats.adopt_existing(cwd);
+        let mut e = Self {
             reg,
             transcripts,
             rows,
             waiting: HashMap::new(),
             outbox: VecDeque::new(),
             cwd: cwd.to_path_buf(),
+            chats,
+            chat: None,
+        };
+        let newest = e
+            .chats
+            .load_all()
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| Chat::new(e.reg.current_team().map(|t| t.id.clone())));
+        e.activate_chat(newest).await;
+        Ok(e)
+    }
+
+    /// Make `chat` the active one: point the registry at its sessions, start
+    /// the agents that have one and show their history.
+    async fn activate_chat(&mut self, chat: Chat) {
+        self.chat = Some(chat.clone());
+        self.reg.set_chat_sessions(Some(chat.sessions.clone()));
+        let names: Vec<String> = chat.sessions.keys().cloned().collect();
+        for name in names {
+            if self.reg.ensure_started(&name).await.is_ok()
+                && let Ok(msgs) = self.reg.messages(&name).await
+            {
+                let mut t = Transcript::from_messages(&msgs);
+                if let Some(title) = self.chat_title_line() {
+                    t.notice(Level::Info, title);
+                }
+                self.transcripts.insert(name.clone(), t);
+            }
+            let _ = self.reg.refresh_state(&name).await;
+        }
+        self.rows = self.reg.statuses();
+    }
+
+    fn chat_title_line(&self) -> Option<String> {
+        self.chat.as_ref().map(|c| {
+            format!(
+                "chat: {}{}",
+                c.title,
+                c.team
+                    .as_deref()
+                    .map(|t| format!(" · team {t}"))
+                    .unwrap_or_default()
+            )
         })
+    }
+
+    pub fn current_chat(&self) -> Option<ChatInfo> {
+        let all = self.chats.load_all();
+        let cur = self.chat.as_ref()?;
+        Some(chat_info(cur, &all).with_current(Some(&cur.id)))
+    }
+
+    pub fn chats(&self) -> Vec<ChatInfo> {
+        let all = self.chats.load_all();
+        let current = self.chat.as_ref().map(|c| c.id.clone());
+        all.iter()
+            .map(|c| chat_info(c, &all).with_current(current.as_deref()))
+            .collect()
+    }
+
+    /// Start a fresh chat: every agent starts a new session.
+    pub async fn new_chat(&mut self) -> ChatInfo {
+        self.reg.stop_agents().await;
+        self.transcripts.clear();
+        let chat = Chat::new(self.reg.current_team().map(|t| t.id.clone()));
+        let _ = self.chats.save(&chat);
+        self.activate_chat(chat).await;
+        self.push(Push::Reset);
+        let info = self.current_chat().expect("set");
+        self.push(Push::Chat { chat: info.clone() });
+        info
+    }
+
+    /// Switch to a chat by id, id prefix or 1-based position.
+    pub async fn switch_chat(&mut self, id_or_n: &str) -> Result<ChatInfo> {
+        let all = self.chats.load_all();
+        let chat = all
+            .iter()
+            .position(|c| c.id == id_or_n)
+            .or_else(|| all.iter().position(|c| c.id.starts_with(id_or_n)))
+            .or_else(|| {
+                id_or_n
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|n| *n >= 1 && *n <= all.len())
+                    .map(|n| n - 1)
+            })
+            .map(|i| all[i].clone())
+            .ok_or_else(|| crate::Error::Chat(format!("no chat {id_or_n}; /chats lists them")))?;
+        if self.chat.as_ref().map(|c| &c.id) == Some(&chat.id) {
+            return Ok(self.current_chat().expect("set"));
+        }
+        self.reg.stop_agents().await;
+        self.transcripts.clear();
+        // A chat belongs to a team: load it when it differs from the current one.
+        let current_team = self.reg.current_team().map(|t| t.id.clone());
+        if chat.team != current_team {
+            if let Some(id) = &chat.team {
+                let teams = TeamsFile::load_all()?;
+                let team = teams
+                    .get(id)
+                    .cloned()
+                    .ok_or_else(|| crate::Error::Teams(format!("no team named {id}")))?;
+                crate::teams::load_team(&self.cwd, &team)?;
+            } else if let Some(id) = &current_team {
+                crate::teams::unload_team(&self.cwd, id)?;
+            }
+            let _ = self.reg.reload();
+        }
+        self.activate_chat(chat).await;
+        self.push(Push::Reset);
+        let info = self.current_chat().expect("set");
+        self.push(Push::Chat { chat: info.clone() });
+        Ok(info)
+    }
+
+    /// Delete a chat that is not the active one (switch first).
+    pub fn delete_chat(&mut self, id: &str) -> Result<()> {
+        if self.chat.as_ref().map(|c| c.id.as_str()) == Some(id) {
+            return Err(crate::Error::Chat(
+                "switch to another chat before deleting this one".into(),
+            ));
+        }
+        self.chats.delete(id)
+    }
+
+    /// Record the session an agent just used and name the chat after its
+    /// first message.
+    fn record_session(&mut self, agent: &str, first_message: Option<&str>) {
+        let Some(chat) = self.chat.as_mut() else {
+            return;
+        };
+        if let Some(st) = self.reg.statuses().into_iter().find(|s| s.name == agent)
+            && let Some(f) = st.session_file
+            && !chat.sessions.contains_key(agent)
+        {
+            chat.sessions.insert(agent.to_string(), PathBuf::from(f));
+        }
+        if chat.title.trim().is_empty()
+            && let Some(m) = first_message
+        {
+            chat.title = m.trim().chars().take(60).collect();
+        }
+        let saved = chat.clone();
+        let _ = self.chats.save(&saved);
+        if let Some(info) = self.current_chat() {
+            self.push(Push::Chat { chat: info });
+        }
     }
 
     pub fn cwd(&self) -> &Path {
@@ -554,6 +725,25 @@ impl Engine {
                 self.set_running(std::slice::from_ref(&h.to), Some(agent));
                 format!("handed to {}", h.to)
             }
+            Parsed::NewChat => {
+                let c = self.new_chat().await;
+                format!("new chat {} — {}", c.n, c.title_or_new())
+            }
+            Parsed::Chats => {
+                let list = self.chats();
+                if list.is_empty() {
+                    "no chats".into()
+                } else {
+                    list.iter()
+                        .map(|c| format!("{}{} {}", if c.current { "● " } else { "  " }, c.n, c.title_or_new()))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                }
+            }
+            Parsed::ChatSwitch { id } => {
+                let c = self.switch_chat(&id).await?;
+                format!("chat {}: {}", c.n, c.title_or_new())
+            }
             Parsed::Unknown(c) => format!("unknown command {c} — /help"),
             Parsed::Prompt => String::new(),
         };
@@ -577,6 +767,7 @@ impl Engine {
                 Err(e) => Err(e),
             }
         };
+        self.record_session(agent, Some(text));
         match sent {
             Ok(()) => {
                 // Show the user's line now; pi echoes it and the transcript
@@ -636,5 +827,37 @@ fn team_card(t: &Team, loaded: Option<&str>) -> TeamCard {
         members: t.members.iter().map(person).collect(),
         count: 1 + t.members.len(),
         loaded: loaded == Some(t.id.as_str()),
+    }
+}
+
+fn chat_info(c: &Chat, all: &[Chat]) -> ChatInfo {
+    let n = all
+        .iter()
+        .position(|o| o.id == c.id)
+        .map(|p| p + 1)
+        .unwrap_or(1);
+    ChatInfo {
+        id: c.id.clone(),
+        n,
+        title: c.title.clone(),
+        date: crate::chat::fmt_date(c.created),
+        team: c.team.clone(),
+        agents: c.sessions.keys().cloned().collect(),
+        current: false,
+    }
+}
+
+impl ChatInfo {
+    fn with_current(mut self, current: Option<&str>) -> Self {
+        self.current = Some(self.id.as_str()) == current;
+        self
+    }
+    /// Title, or a placeholder for a chat without messages yet.
+    pub fn title_or_new(&self) -> String {
+        if self.title.trim().is_empty() {
+            "(new chat)".to_string()
+        } else {
+            self.title.clone()
+        }
     }
 }

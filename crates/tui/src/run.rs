@@ -301,6 +301,7 @@ async fn perform(
             match res {
                 Ok(_) => {
                     if reg.refresh_state(&agent).await.is_ok() {
+                        reg.record_chat_session(&agent, Some(&text));
                         let mut st = reg
                             .statuses()
                             .into_iter()
@@ -417,6 +418,141 @@ async fn perform(
                 }
             }
         }
+        Effect::NewChat => {
+            let store = match pidors_core::chat::ChatStore::open(reg.project_root()) {
+                Ok(s) => s,
+                Err(e) => {
+                    app.toast(format!("/newchat: {e}"));
+                    return Ok(false);
+                }
+            };
+            reg.stop_agents().await;
+            for v in app.views.values_mut() {
+                v.transcript = pidors_core::transcript::Transcript::new();
+                v.invalidate();
+                v.scroll = crate::app::Scroll::default();
+            }
+            let chat = pidors_core::chat::Chat::new(reg.current_team().map(|t| t.id.clone()));
+            let _ = store.save(&chat);
+            reg.set_chat_sessions(Some(Default::default()));
+            app.toast("new chat");
+        }
+        Effect::ListChats => {
+            let Ok(store) = pidors_core::chat::ChatStore::open(reg.project_root()) else {
+                app.toast("/chats: cannot open the chat store");
+                return Ok(false);
+            };
+            let all = store.load_all();
+            let current = chat_sessions_key(reg);
+            let name = app.selected_name().to_string();
+            if let Some(v) = app.views.get_mut(&name) {
+                v.transcript.notice(
+                    Level::Info,
+                    if all.is_empty() {
+                        "no chats"
+                    } else {
+                        "chats (newest first) — /chats <n> to switch:"
+                    },
+                );
+                for (i, c) in all.iter().enumerate() {
+                    let mark = if c.sessions == current { "● " } else { "  " };
+                    v.transcript.notice(
+                        Level::Info,
+                        format!(
+                            "  {mark}{}  {}  · {}{}",
+                            i + 1,
+                            if c.title.trim().is_empty() {
+                                "(new chat)"
+                            } else {
+                                c.title.trim()
+                            },
+                            pidors_core::chat::fmt_date(c.created),
+                            c.team
+                                .as_deref()
+                                .map(|t| format!(" · team {t}"))
+                                .unwrap_or_default()
+                        ),
+                    );
+                }
+            }
+        }
+        Effect::SwitchChat { id } => {
+            let store = match pidors_core::chat::ChatStore::open(reg.project_root()) {
+                Ok(s) => s,
+                Err(e) => {
+                    app.toast(format!("/chats: {e}"));
+                    return Ok(false);
+                }
+            };
+            let all = store.load_all();
+            let chat = all
+                .iter()
+                .position(|c| c.id == id)
+                .or_else(|| all.iter().position(|c| c.id.starts_with(&id)))
+                .or_else(|| {
+                    id.parse::<usize>()
+                        .ok()
+                        .filter(|n| *n >= 1 && *n <= all.len())
+                        .map(|n| n - 1)
+                })
+                .map(|i| all[i].clone());
+            let Some(chat) = chat else {
+                app.toast(format!("no chat {id}"));
+                return Ok(false);
+            };
+            let current_team = reg.current_team().map(|t| t.id.clone());
+            if chat.team != current_team {
+                if let Some(t) = &chat.team {
+                    if let Ok(teams) = pidors_core::TeamsFile::load_all()
+                        && let Some(team) = teams.get(t).cloned()
+                    {
+                        let _ = pidors_core::teams::load_team(reg.project_root(), &team);
+                    }
+                } else if let Some(t) = &current_team {
+                    let _ = pidors_core::teams::unload_team(reg.project_root(), t);
+                }
+                reload(app, reg);
+            }
+            reg.stop_agents().await;
+            for v in app.views.values_mut() {
+                v.transcript = pidors_core::transcript::Transcript::new();
+                v.invalidate();
+                v.scroll = crate::app::Scroll::default();
+            }
+            reg.set_chat_sessions(Some(chat.sessions.clone()));
+            for agent in chat.sessions.keys() {
+                if reg.ensure_started(agent).await.is_ok()
+                    && let Ok(msgs) = reg.messages(agent).await
+                    && let Some(v) = app.views.get_mut(agent)
+                {
+                    v.transcript = Transcript::from_messages(&msgs);
+                    v.transcript.notice(
+                        Level::Info,
+                        format!(
+                            "chat: {}{}",
+                            if chat.title.trim().is_empty() {
+                                "(new chat)"
+                            } else {
+                                chat.title.trim()
+                            },
+                            chat.team
+                                .as_deref()
+                                .map(|t| format!(" · team {t}"))
+                                .unwrap_or_default()
+                        ),
+                    );
+                    v.invalidate();
+                }
+            }
+            app.toast(format!(
+                "chat: {}",
+                if chat.title.trim().is_empty() {
+                    "(new chat)"
+                } else {
+                    chat.title.trim()
+                }
+            ));
+        }
         Effect::Round { topic } => {
             let from = app.selected_name().to_string();
             match reg.convene(&from, &topic).await {
@@ -456,6 +592,11 @@ async fn perform(
 }
 
 /// Re-read agent definitions, keeping what each pane shows.
+/// Identity of the active chat's session map (to mark it in `/chats`).
+fn chat_sessions_key(reg: &Registry) -> std::collections::BTreeMap<String, std::path::PathBuf> {
+    reg.chat_sessions_snapshot()
+}
+
 fn team_title(reg: &Registry) -> Option<String> {
     reg.current_team().map(|t| {
         if t.source.title.is_empty() {

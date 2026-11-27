@@ -108,6 +108,11 @@ pub struct Registry {
     delegate_rx: Option<mpsc::UnboundedReceiver<Incoming>>,
     socket_task: Option<tokio::task::JoinHandle<()>>,
     team: Option<crate::teams::Team>,
+    /// Sessions of the active chat per agent (see [`Registry::set_chat_sessions`]).
+    chat_sessions: Option<std::collections::BTreeMap<String, PathBuf>>,
+    /// This project's chats and the active one (see [`crate::chat`]).
+    pub chats: Option<crate::chat::ChatStore>,
+    pub chat: Option<crate::chat::Chat>,
 }
 
 /// The pi extension that gives agents the `delegate` tool.
@@ -165,6 +170,9 @@ impl Registry {
             delegate_rx: Some(delegate_rx),
             socket_task: None,
             team: None,
+            chat_sessions: None,
+            chats: None,
+            chat: None,
         };
         let team = crate::teams::loaded_team(project_root).and_then(|id| {
             crate::TeamsFile::load_all()
@@ -211,6 +219,9 @@ impl Registry {
             delegate_rx: Some(delegate_rx),
             socket_task: None,
             team: None,
+            chat_sessions: None,
+            chats: None,
+            chat: None,
         }
     }
 
@@ -227,37 +238,73 @@ impl Registry {
         self.tracker.pending(agent)
     }
 
-    /// The newest saved session for `agent` that belongs to this project,
-    /// matching the `cwd` in the session header so a session started
-    /// elsewhere is never resumed here.
+    /// The session `agent` should start with: the active chat's session for
+    /// it, otherwise the newest session that belongs to this project.
     pub fn resumable_session(&self, agent: &str) -> Option<PathBuf> {
-        let dir = self.session_root.join(agent);
-        let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
-        for entry in std::fs::read_dir(dir).ok()?.flatten() {
-            let path = entry.path();
-            if path.extension().is_none_or(|e| e != "jsonl") {
-                continue;
-            }
-            let mut file = std::io::BufReader::new(std::fs::File::open(&path).ok()?);
-            let mut first = String::new();
-            if std::io::BufRead::read_line(&mut file, &mut first).is_err() || first.is_empty() {
-                continue;
-            }
-            let Ok(v) = serde_json::from_str::<Value>(&first) else {
-                continue;
-            };
-            let cwd = v.get("cwd").and_then(Value::as_str).map(PathBuf::from);
-            if !same_dir(cwd.as_deref(), Some(&self.project_root)) {
-                continue;
-            }
-            let Ok(modified) = entry.metadata().and_then(|m| m.modified()) else {
-                continue;
-            };
-            if best.as_ref().is_none_or(|(t, _)| modified > *t) {
-                best = Some((modified, path));
-            }
+        self.chat_sessions
+            .as_ref()
+            .and_then(|m| m.get(agent).cloned())
+            .filter(|p| p.exists())
+            .or_else(|| crate::sessions::newest_for(agent, &self.project_root))
+    }
+
+    /// Restrict resuming to the sessions of the active chat: agents without
+    /// one start fresh. `None` means "no chat active: newest wins".
+    pub fn set_chat_sessions(
+        &mut self,
+        sessions: Option<std::collections::BTreeMap<String, PathBuf>>,
+    ) {
+        self.chat_sessions = sessions;
+    }
+
+    /// Remember the session `agent` just used in the active chat and name
+    /// the chat after its first message. No-op without an active chat.
+    pub fn record_chat_session(&mut self, agent: &str, first_message: Option<&str>) {
+        let Some(store) = self.chats.as_ref() else {
+            return;
+        };
+        let file = self
+            .statuses()
+            .into_iter()
+            .find(|s| s.name == agent)
+            .and_then(|s| s.session_file);
+        let Some(chat) = self.chat.as_mut() else {
+            return;
+        };
+        if let Some(f) = file
+            && !chat.sessions.contains_key(agent)
+        {
+            chat.sessions.insert(agent.to_string(), PathBuf::from(f));
         }
-        best.map(|(_, p)| p)
+        if chat.title.trim().is_empty()
+            && let Some(m) = first_message
+        {
+            chat.title = m.trim().chars().take(60).collect();
+        }
+        let _ = store.save(chat);
+    }
+
+    /// The active chat's session map (`None` when no chat is active).
+    pub fn chat_sessions_snapshot(&self) -> std::collections::BTreeMap<String, PathBuf> {
+        self.chat_sessions.clone().unwrap_or_default()
+    }
+
+    /// Stop every agent process but keep the registry (socket, bus) alive,
+    /// e.g. to switch chats.
+    pub async fn stop_agents(&mut self) {
+        for a in &mut self.agents {
+            if let Some(c) = a.client.take() {
+                self.log.log(
+                    "stopped",
+                    json!({"agent": a.def.name, "reason": "chat switch"}),
+                );
+                c.kill().await;
+            }
+            a.status.running = false;
+            a.status.started = false;
+            a.status.total_tokens = None;
+            a.status.cost_usd = None;
+        }
     }
 
     /// Agents with a resumable session for this project.
@@ -507,6 +554,11 @@ impl Registry {
         self.team.as_ref()
     }
 
+    /// The delegate socket path while the socket is bound (None after shutdown).
+    pub fn socket_path(&self) -> Option<&Path> {
+        self.socket_path.as_deref()
+    }
+
     pub fn project_root(&self) -> &Path {
         &self.project_root
     }
@@ -605,7 +657,16 @@ impl Registry {
             "started",
             json!({"agent": name, "resumed": resumed.is_some()}),
         );
+        // An active chat with no session for this agent means "start fresh".
+        // pi alone would continue the latest session in the directory, so say so.
+        let fresh = self
+            .chat_sessions
+            .as_ref()
+            .is_some_and(|m| !m.contains_key(name));
         let mut rx = client.events();
+        if fresh && let Err(e) = client.request("new_session", json!({})).await {
+            tracing::warn!("[{name}] new_session: {e}");
+        }
         let agent_name = name.to_string();
         tokio::spawn(async move {
             loop {
@@ -847,19 +908,6 @@ impl Registry {
             .iter_mut()
             .find(|a| a.def.name == name)
             .ok_or_else(|| Error::UnknownAgent(name.to_string()))
-    }
-}
-
-/// Compare two directories by canonical path, falling back to lexical equality.
-fn same_dir(a: Option<&Path>, b: Option<&Path>) -> bool {
-    match (a, b) {
-        (Some(a), Some(b)) => {
-            let ca = std::fs::canonicalize(a).unwrap_or_else(|_| a.to_path_buf());
-            let cb = std::fs::canonicalize(b).unwrap_or_else(|_| b.to_path_buf());
-            ca == cb
-        }
-        (None, None) => true,
-        _ => false,
     }
 }
 
