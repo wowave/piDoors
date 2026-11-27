@@ -194,7 +194,10 @@
   }
 
   function md(text) {
-    try { return marked.parse(text, { breaks: true, gfm: true }); } catch { return escapeHtml(text); }
+    // A lone `~` is an approximation ("~20 bytes"), not strikethrough; marked's GFM
+    // mode would cross out text between two of them. Keep `~~word~~` working.
+    const safe = text.replace(/(^|[^~])~(?!~)/g, "$1\\~");
+    try { return marked.parse(safe, { breaks: true, gfm: true }); } catch { return escapeHtml(text); }
   }
 
   function escapeHtml(s) { return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
