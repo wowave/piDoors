@@ -203,6 +203,7 @@ impl Engine {
     /// Start a fresh chat: every agent starts a new session.
     pub async fn new_chat(&mut self) -> ChatInfo {
         self.reg.stop_agents().await;
+        self.waiting.clear();
         self.transcripts.clear();
         let chat = Chat::new(self.reg.current_team().map(|t| t.id.clone()));
         let _ = self.chats.save(&chat);
@@ -233,6 +234,7 @@ impl Engine {
             return Ok(self.current_chat().expect("set"));
         }
         self.reg.stop_agents().await;
+        self.waiting.clear();
         self.transcripts.clear();
         // A chat belongs to a team: load it when it differs from the current one.
         let current_team = self.reg.current_team().map(|t| t.id.clone());

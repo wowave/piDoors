@@ -131,6 +131,10 @@ async fn drive(
                         if perform(effect, reg, app, term).await? {
                             break;
                         }
+                        if app.drop_parked_handoffs {
+                            app.drop_parked_handoffs = false;
+                            waiting.clear();
+                        }
                     }
                     Event::Resize(_, _) => dirty = true,
                     _ => {}
@@ -143,6 +147,10 @@ async fn drive(
                         dirty = true;
                         if perform(effect, reg, app, term).await? {
                             break;
+                        }
+                        if app.drop_parked_handoffs {
+                            app.drop_parked_handoffs = false;
+                            waiting.clear();
                         }
                         after_event(&ev, reg, app, &mut waiting).await;
                     }
@@ -427,6 +435,7 @@ async fn perform(
                 }
             };
             reg.stop_agents().await;
+            app.drop_parked_handoffs = true;
             for v in app.views.values_mut() {
                 v.transcript = pidors_core::transcript::Transcript::new();
                 v.invalidate();
@@ -514,6 +523,7 @@ async fn perform(
                 reload(app, reg);
             }
             reg.stop_agents().await;
+            app.drop_parked_handoffs = true;
             for v in app.views.values_mut() {
                 v.transcript = pidors_core::transcript::Transcript::new();
                 v.invalidate();

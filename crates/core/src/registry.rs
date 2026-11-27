@@ -241,11 +241,12 @@ impl Registry {
     /// The session `agent` should start with: the active chat's session for
     /// it, otherwise the newest session that belongs to this project.
     pub fn resumable_session(&self, agent: &str) -> Option<PathBuf> {
-        self.chat_sessions
-            .as_ref()
-            .and_then(|m| m.get(agent).cloned())
-            .filter(|p| p.exists())
-            .or_else(|| crate::sessions::newest_for(agent, &self.project_root))
+        match self.chat_sessions.as_ref() {
+            // An active chat decides: its session, or none (fresh start).
+            Some(m) => m.get(agent).cloned().filter(|p| p.exists()),
+            // No chat active: newest session of this project.
+            None => crate::sessions::newest_for(agent, &self.project_root),
+        }
     }
 
     /// Restrict resuming to the sessions of the active chat: agents without
@@ -290,8 +291,11 @@ impl Registry {
     }
 
     /// Stop every agent process but keep the registry (socket, bus) alive,
-    /// e.g. to switch chats.
+    /// e.g. to switch chats. In-flight hand-offs and round-tables belong to
+    /// the chat being left: they are forgotten so nothing from it can land
+    /// in the next chat.
     pub async fn stop_agents(&mut self) {
+        self.tracker = Tracker::new();
         for a in &mut self.agents {
             if let Some(c) = a.client.take() {
                 self.log.log(

@@ -204,6 +204,8 @@ pub struct App {
     pub last_reply: HashMap<String, String>,
     /// Title of the preset team loaded in this project, shown in the chat title.
     pub team_title: Option<String>,
+    /// Set after a chat switch: parked `delegate` calls from the old chat are void.
+    pub drop_parked_handoffs: bool,
 }
 
 impl App {
@@ -238,6 +240,7 @@ impl App {
             left_width: 28,
             last_reply: HashMap::new(),
             team_title: None,
+            drop_parked_handoffs: false,
         }
     }
 
