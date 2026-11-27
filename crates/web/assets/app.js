@@ -317,27 +317,27 @@
     const card = document.createElement("article");
     card.className = "team-card" + (t.loaded ? " loaded" : "");
     card.dataset.id = t.id;
-    card.dataset.text = [t.id, t.title, t.kind, t.years, t.creators, t.leader.name, t.leader.alias, t.leader.role, ...t.members.flatMap((m) => [m.name, m.alias, m.role])].join(" ").toLowerCase();
+    const hay = [t.id, t.title, t.kind, t.years, t.creators, t.leader, t.leader_alias, ...t.members.flatMap((m) => [m.name, m.alias, m.role])].join(" ").toLowerCase();
+    card.dataset.text = hay;
     const head = document.createElement("header");
     head.innerHTML = `<h3>${escapeHtml(t.title)}</h3><span class="badge">${t.count} agents</span>${t.loaded ? '<span class="badge loaded-badge">● loaded</span>' : ""}`;
     const src = document.createElement("div"); src.className = "source muted";
     src.textContent = [t.kind, t.years].filter(Boolean).join(" · ") + (t.creators ? ` — ${t.creators}` : "");
     const mission = document.createElement("p"); mission.className = "mission"; mission.textContent = t.mission || t.setting;
     const people = document.createElement("div"); people.className = "people";
-    const chip = (p, isLeader) => {
+    const chip = (display, realName, role, archetype, isLeader) => {
       const c = document.createElement("span"); c.className = "chip" + (isLeader ? " leader" : "");
-      c.innerHTML = `<b>${escapeHtml(p.alias || p.name)}</b>${p.alias ? ` <span class="muted">${escapeHtml(p.name)}</span>` : ""}<br><span class="role">${escapeHtml(p.role)}</span>`;
-      c.title = p.archetype;
+      c.innerHTML = `<b>${escapeHtml(display)}</b>${realName && realName !== display ? ` <span class="muted">${escapeHtml(realName)}</span>` : ""}<br><span class="role">${escapeHtml(role)}</span>`;
+      c.title = archetype || "";
       return c;
     };
-    people.appendChild(chip(t.leader, true));
-    for (const m of t.members) people.appendChild(chip(m, false));
+    people.appendChild(chip(t.leader_alias || t.leader, t.leader_alias ? t.leader : "", "leader", "", true));
+    for (const m of t.members) people.appendChild(chip(m.alias || m.name, m.alias ? m.name : "", m.role, m.archetype, false));
     const more = document.createElement("details");
     more.innerHTML = `<summary>About the team</summary>
       ${t.setting ? `<p><b>Setting.</b> ${escapeHtml(t.setting)}</p>` : ""}
-      ${t.leader_style ? `<p><b>How ${escapeHtml(t.leader.alias || t.leader.name)} leads.</b> ${escapeHtml(t.leader_style)}</p>` : ""}
+      ${t.leader_style ? `<p><b>How ${escapeHtml(t.leader_alias || t.leader)} leads.</b> ${escapeHtml(t.leader_style)}</p>` : ""}
       ${t.dynamics ? `<p><b>Dynamics.</b> ${escapeHtml(t.dynamics)}</p>` : ""}
-      ${t.allies?.length ? `<p><b>Also around.</b> ${t.allies.map((a) => `${escapeHtml(a.name)} (${escapeHtml(a.role)})`).join(", ")}</p>` : ""}
       ${t.notes ? `<p class="muted"><b>Good for.</b> ${escapeHtml(t.notes)}</p>` : ""}`;
     const foot = document.createElement("footer");
     const btn = document.createElement("button"); btn.className = "primary";
@@ -349,6 +349,7 @@
     card.onclick = (e) => { if (e.target.tagName !== "SUMMARY" && !more.contains(e.target)) more.open = !more.open; };
     return card;
   }
+
   async function loadTeam(id) {
     el.teams.close();
     await submit(`/team ${id}`);
