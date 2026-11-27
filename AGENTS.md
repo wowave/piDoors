@@ -48,8 +48,9 @@ whole system; every front-end is a thin shell over it.
     `AgentDef`s and writes them to `<project>/.agents/`; nothing about a team
     is special after that. An explicit `tools` allowlist must name `delegate`
     too (see `rpc::pi_args`), otherwise pi hides the extension tool.
-13. **Never call a function that locks the registry while holding the lock.** tokio's mutex is not reentrant; the web GUI's `send_prompt` deadlocked on exactly this once.
-14. **Use the installed `pi`.** Check its major version at startup
+13. **New GUIs use `core::engine::Engine`.** It owns the registry, transcripts, rows and parked `delegate` calls and turns pi events into `Push`es; the desktop GUI is the reference. The TUI and web GUI predate it and still carry their own copy — migrate them when you touch them.
+14. **Never call a function that locks the registry while holding the lock.** tokio's mutex is not reentrant; the web GUI's `send_prompt` deadlocked on exactly this once.
+15. **Use the installed `pi`.** Check its major version at startup
    (`rpc::check_pi_version`); do not pin or vendor it.
 
 ## Testing

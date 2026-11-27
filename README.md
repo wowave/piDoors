@@ -59,6 +59,12 @@ pidors --help
 
 (Without installing: `cargo run --release --` instead of `pidors`.)
 
+For the **native desktop GUI** also:
+
+```sh
+cargo install --path crates/desktop        # puts `pidors-desktop` in ~/.cargo/bin
+```
+
 **3. Check**
 
 ```sh
@@ -99,6 +105,7 @@ crates/pidors the binary: TUI by default, `gui`, `team …`, debugging CLI
 cd your-project
 pidors                           # TUI: agent list left, chat right
 pidors gui                       # web GUI in your browser (--port N, --no-open)
+pidors-desktop                   # native desktop GUI (egui, no browser)
 pidors --team money_heist_crew   # preload a team, then start the TUI
 ```
 
@@ -121,6 +128,15 @@ screen for designers.
 | `Tab` | accept an autocomplete item; otherwise next agent with unread output |
 | `Ctrl+K` | command palette |
 | click a tool or thinking line | expand / collapse it |
+
+### Desktop GUI (egui)
+
+The same layout as the web GUI — agents left, chat right, composer at the
+bottom — rendered natively (no browser, no webview), following the system
+dark/light theme. Same keys as the web GUI (`Enter` send, `Ctrl+Enter`
+steer, `Esc Esc` abort, `Alt+↑/↓` switch agent, `/` autocomplete, `teams`
+and `help` links, team picker with filter). Markdown chat, expandable tool
+lines and reasoning, the working agent's name breathes gently.
 
 ### TUI keys
 

@@ -8,6 +8,7 @@
 pub mod command;
 pub mod config;
 pub mod delegate_socket;
+pub mod engine;
 pub mod error;
 pub mod eventlog;
 pub mod handoff;
@@ -16,6 +17,7 @@ pub mod rpc;
 pub mod teams;
 pub mod transcript;
 
+pub use engine::{Engine, Push, TeamCard};
 pub use error::{Error, Result};
 pub use handoff::Handoff;
 pub use registry::{AgentEvent, AgentStatus, Registry};

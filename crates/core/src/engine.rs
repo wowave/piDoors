@@ -1,0 +1,640 @@
+//! The orchestration engine shared by the GUIs: everything between "pi
+//! emitted an event" and "the screen should show something".
+//!
+//! An [`Engine`] owns a [`Registry`], the transcripts, the agent rows and the
+//! parked `delegate` calls, and turns pi events into [`Push`]es a UI renders.
+//! The desktop GUI uses it; the TUI and the web GUI still carry their own
+//! copy of this bookkeeping and can migrate.
+
+use std::{
+    collections::{HashMap, VecDeque},
+    path::{Path, PathBuf},
+};
+
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use crate::{
+    AgentEvent, AgentStatus, Error, Registry, Result,
+    command::{self, Parsed},
+    config::MAX_HANDOFF_DEPTH,
+    delegate_socket::{DelegateReply, Incoming},
+    registry::Disposition,
+    teams::{Team, TeamsFile},
+    transcript::{Block, Level, Transcript},
+};
+
+/// What a UI is told.
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Push {
+    /// The agent rows changed.
+    Status {
+        agents: Vec<AgentStatus>,
+    },
+    /// Something happened in an agent's transcript; re-fetch it.
+    Agent {
+        agent: String,
+        event: String,
+    },
+    Toast {
+        text: String,
+    },
+    /// Everything changed (team load, reload): rebuild.
+    Reset,
+    /// Open the dialogue with this agent (the leader after a team load).
+    Select {
+        agent: String,
+    },
+}
+
+/// A team as the pickers show it.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct TeamCard {
+    pub id: String,
+    pub title: String,
+    pub kind: String,
+    pub years: String,
+    pub creators: String,
+    pub setting: String,
+    pub mission: String,
+    pub dynamics: String,
+    pub notes: String,
+    pub leader: String,
+    pub leader_alias: String,
+    pub leader_agent: String,
+    pub leader_style: String,
+    pub members: Vec<MemberCard>,
+    pub count: usize,
+    pub loaded: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct MemberCard {
+    pub name: String,
+    pub alias: String,
+    pub role: String,
+    pub archetype: String,
+    pub agent: String,
+}
+
+pub struct Engine {
+    pub reg: Registry,
+    transcripts: HashMap<String, Transcript>,
+    rows: Vec<AgentStatus>,
+    waiting: HashMap<String, Vec<Incoming>>,
+    outbox: VecDeque<Push>,
+    cwd: PathBuf,
+}
+
+impl Engine {
+    /// Load everything for `cwd`: install the delegate extension, load the
+    /// registry, resume the sessions that belong to this project.
+    pub async fn load(cwd: &Path) -> Result<Self> {
+        crate::registry::install_delegate_extension()?;
+        let mut reg = Registry::load(cwd).await?;
+        let mut transcripts = HashMap::new();
+        let resumed: Vec<String> = reg.agents_with_sessions();
+        for name in resumed {
+            if reg.ensure_started(&name).await.is_ok()
+                && let Ok(msgs) = reg.messages(&name).await
+            {
+                let mut t = Transcript::from_messages(&msgs);
+                t.notice(
+                    Level::Info,
+                    "resumed your last session in this project (/new for a fresh one)",
+                );
+                transcripts.insert(name.clone(), t);
+            }
+            let _ = reg.refresh_state(&name).await;
+        }
+        let rows = reg.statuses();
+        Ok(Self {
+            reg,
+            transcripts,
+            rows,
+            waiting: HashMap::new(),
+            outbox: VecDeque::new(),
+            cwd: cwd.to_path_buf(),
+        })
+    }
+
+    pub fn cwd(&self) -> &Path {
+        &self.cwd
+    }
+
+    pub fn pi_version(&self) -> &str {
+        self.reg.pi_version()
+    }
+
+    pub fn rows(&self) -> &[AgentStatus] {
+        &self.rows
+    }
+
+    pub fn team_title(&self) -> Option<String> {
+        self.reg.current_team().map(|t| {
+            if t.source.title.is_empty() {
+                t.id.replace('_', " ")
+            } else {
+                t.source.title.clone()
+            }
+        })
+    }
+
+    pub fn team_card(&self) -> Option<TeamCard> {
+        let t = self.reg.current_team()?;
+        let loaded = Some(t.id.as_str());
+        Some(team_card(t, loaded))
+    }
+
+    /// Take everything that happened since the last call.
+    pub fn drain(&mut self) -> Vec<Push> {
+        self.outbox.drain(..).collect()
+    }
+
+    fn push(&mut self, p: Push) {
+        self.outbox.push_back(p);
+    }
+
+    // ------------------------------------------------------------- events
+
+    /// A pi event. Feed every event from [`Registry::events`] here.
+    pub async fn handle_event(&mut self, ev: AgentEvent) {
+        let kind = ev.event.kind.clone();
+        let agent = ev.agent.clone();
+        self.reg.observe(&ev);
+
+        if kind == "extension_ui_request" {
+            let id = ev
+                .event
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            self.notice(
+                &agent,
+                Level::Warning,
+                "pi asked for input; cancelled (not supported here)",
+            );
+            self.reg
+                .broadcast_notify(
+                    json!({ "type": "extension_ui_response", "id": id, "cancelled": true }),
+                )
+                .await;
+        } else {
+            self.transcripts
+                .entry(agent.clone())
+                .or_default()
+                .apply(&ev.event.value);
+        }
+        let reply = self
+            .transcripts
+            .get(&agent)
+            .and_then(|t| t.last_reply.clone())
+            .unwrap_or_default();
+
+        match kind.as_str() {
+            "agent_start" => self.reg.note_run_started(&agent),
+            "agent_settled" => {
+                // Round-table replies first: a member's take goes to the leader
+                // as a message rather than back down a hand-off chain.
+                let round = self.reg.round_settled(&agent, &reply).await;
+                if let Some(leader) = round {
+                    self.notice(
+                        &leader,
+                        Level::Info,
+                        "↩ round-table complete — synthesising the team's takes",
+                    );
+                }
+                if let Some(outcome) = self.reg.settle(&agent, &reply).await {
+                    match outcome {
+                        Ok(h) if h.via_tool => {
+                            let parked = self.waiting.get_mut(&h.to).and_then(|v| {
+                                if v.is_empty() {
+                                    None
+                                } else {
+                                    Some(v.remove(0))
+                                }
+                            });
+                            match parked {
+                                Some(incoming) => {
+                                    self.reg.answer_delegate(incoming, DelegateReply::ok(reply));
+                                    self.push(Push::Toast {
+                                        text: format!("{} replied to {}", h.to, h.from),
+                                    });
+                                }
+                                None => self.notice(
+                                    &h.from,
+                                    Level::Error,
+                                    format!(
+                                        "{} finished a hand-off but nothing was waiting for it",
+                                        h.to
+                                    ),
+                                ),
+                            }
+                        }
+                        Ok(h) => self.notice(
+                            &h.to,
+                            Level::Info,
+                            format!(
+                                "↩ reply from {} arrived in this chat ({}/{MAX_HANDOFF_DEPTH})",
+                                h.from, h.depth
+                            ),
+                        ),
+                        Err(e) => {
+                            if let Some(incoming) = self.waiting.get_mut(&agent).and_then(|v| {
+                                if v.is_empty() {
+                                    None
+                                } else {
+                                    Some(v.remove(0))
+                                }
+                            }) {
+                                let _ = incoming.answer.send(DelegateReply::err(e.to_string()));
+                            }
+                            self.notice(&agent, Level::Error, e.to_string());
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        self.publish();
+        self.push(Push::Agent { agent, event: kind });
+    }
+
+    /// A request from an agent's `delegate`/`convene` tool.
+    pub async fn handle_delegate(&mut self, incoming: Incoming) {
+        let req = &incoming.request;
+        if req.kind == "convene" {
+            let res = self.reg.convene(&req.from, &req.task).await;
+            match res {
+                Ok(members) => {
+                    self.notice(
+                        &req.from,
+                        Level::Info,
+                        format!("→ round-table with {}: {}", members.join(", "), req.task),
+                    );
+                    for m in &members {
+                        self.notice(
+                            m,
+                            Level::Info,
+                            format!("← round-table from {}: {}", req.from, req.task),
+                        );
+                    }
+                    self.set_running(&members, Some(&req.from));
+                    let _ = incoming.answer.send(
+                        DelegateReply::ok(format!("convened: {}", members.join(", ")))
+                            .with_members(members),
+                    );
+                }
+                Err(e) => {
+                    self.notice(&req.from, Level::Error, format!("convene refused: {e}"));
+                    let _ = incoming.answer.send(DelegateReply::err(e.to_string()));
+                }
+            }
+        } else {
+            match self
+                .reg
+                .handoff_via_tool(&req.from, &req.to, &req.task)
+                .await
+            {
+                Ok((h, _)) => {
+                    self.notice(
+                        &h.from,
+                        Level::Info,
+                        format!(
+                            "→ handed to {} ({}/{MAX_HANDOFF_DEPTH}): {}",
+                            h.to, h.depth, h.task
+                        ),
+                    );
+                    self.notice(
+                        &h.to,
+                        Level::Info,
+                        format!(
+                            "← task from {} ({}/{MAX_HANDOFF_DEPTH}): {}",
+                            h.from, h.depth, h.task
+                        ),
+                    );
+                    self.set_running(std::slice::from_ref(&h.to), Some(&h.from));
+                    self.waiting.entry(h.to.clone()).or_default().push(incoming);
+                }
+                Err(e) => {
+                    self.notice(&req.from, Level::Error, format!("delegate refused: {e}"));
+                    let _ = incoming.answer.send(DelegateReply::err(e.to_string()));
+                }
+            }
+        }
+        self.publish();
+    }
+
+    /// We fell behind the event bus: rebuild every started transcript.
+    pub async fn resync(&mut self) {
+        let started: Vec<String> = self
+            .rows
+            .iter()
+            .filter(|r| r.started)
+            .map(|r| r.name.clone())
+            .collect();
+        for name in started {
+            if let Ok(m) = self.reg.messages(&name).await {
+                self.transcripts.insert(name, Transcript::from_messages(&m));
+            }
+        }
+        self.rows = self.reg.statuses();
+        self.push(Push::Reset);
+    }
+
+    fn notice(&mut self, agent: &str, level: Level, text: impl Into<String>) {
+        self.transcripts
+            .entry(agent.to_string())
+            .or_default()
+            .notice(level, text);
+        self.push(Push::Agent {
+            agent: agent.to_string(),
+            event: "notice".into(),
+        });
+    }
+
+    fn set_running(&mut self, names: &[String], except: Option<&str>) {
+        for r in self.rows.iter_mut() {
+            if names.contains(&r.name) {
+                r.running = true;
+                r.started = true;
+                if Some(r.name.as_str()) != except {
+                    r.unread = true;
+                }
+            }
+        }
+    }
+
+    /// Refresh rows from the registry, keeping unread flags, and push them.
+    fn publish(&mut self) {
+        let statuses = self.reg.statuses();
+        let live: Vec<String> = statuses.iter().map(|s| s.name.clone()).collect();
+        for r in &statuses {
+            match self.rows.iter_mut().find(|o| o.name == r.name) {
+                Some(old) => {
+                    old.running = r.running;
+                    old.started = r.started;
+                    old.model = r.model.clone().or(old.model.take());
+                    old.context_window = r.context_window.or(old.context_window);
+                    old.total_tokens = r.total_tokens.or(old.total_tokens);
+                    old.cost_usd = r.cost_usd.or(old.cost_usd);
+                    old.can_delegate = r.can_delegate;
+                }
+                None => self.rows.push(r.clone()),
+            }
+        }
+        self.rows.retain(|o| live.contains(&o.name));
+        self.push(Push::Status {
+            agents: self.rows.clone(),
+        });
+    }
+
+    // ------------------------------------------------------------ queries
+
+    pub fn transcript(&self, agent: &str) -> Vec<Block> {
+        self.transcripts
+            .get(agent)
+            .map(|t| t.blocks.clone())
+            .unwrap_or_default()
+    }
+
+    /// First time an agent with a resumed session is viewed: load history.
+    pub async fn ensure_transcript(&mut self, agent: &str) {
+        if self
+            .transcripts
+            .get(agent)
+            .is_none_or(|t| t.blocks.is_empty())
+            && self.rows.iter().any(|r| r.name == agent && r.started)
+            && let Ok(msgs) = self.reg.messages(agent).await
+            && !msgs.is_empty()
+        {
+            self.transcripts
+                .insert(agent.to_string(), Transcript::from_messages(&msgs));
+        }
+    }
+
+    pub fn select(&mut self, agent: &str) {
+        if let Some(r) = self.rows.iter_mut().find(|r| r.name == agent) {
+            r.unread = false;
+        }
+        self.push(Push::Status {
+            agents: self.rows.clone(),
+        });
+    }
+
+    pub fn teams(&self) -> Result<Vec<TeamCard>> {
+        let teams = TeamsFile::load_all()?;
+        let loaded = crate::teams::loaded_team(&self.cwd);
+        Ok(teams
+            .teams
+            .iter()
+            .map(|t| team_card(t, loaded.as_deref()))
+            .collect())
+    }
+
+    pub async fn abort(&mut self, agent: &str) -> Result<()> {
+        self.reg.abort(agent).await?;
+        if let Some(r) = self.rows.iter_mut().find(|r| r.name == agent) {
+            r.running = false;
+        }
+        self.publish();
+        Ok(())
+    }
+
+    // ------------------------------------------------------------ commands
+
+    /// A line from the composer. Returns a message to show, if any.
+    pub async fn command(&mut self, agent: &str, text: &str, steer: bool) -> Result<String> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err(Error::Handoff("empty message".into()));
+        }
+        let reply: String = match command::parse(text) {
+            Parsed::Help => command::help_text(),
+            Parsed::Quit => {
+                self.reg.shutdown().await;
+                String::new()
+            }
+            Parsed::New => {
+                self.reg.new_session(agent).await?;
+                self.transcripts.insert(agent.to_string(), Transcript::new());
+                if let Some(r) = self.rows.iter_mut().find(|r| r.name == agent) {
+                    r.total_tokens = None;
+                    r.cost_usd = None;
+                    r.running = false;
+                }
+                format!("started a new session for {agent}")
+            }
+            Parsed::Reload => {
+                let removed = self.reg.reload();
+                self.rows = self.reg.statuses();
+                self.push(Push::Reset);
+                if removed.is_empty() {
+                    "reloaded agent definitions".into()
+                } else {
+                    format!("reloaded; removed {}", removed.join(", "))
+                }
+            }
+            Parsed::Agents => "agent definitions live in .agents/ (project) and ~/.config/pidors/agents/ (global); edit, then /reload".into(),
+            Parsed::Teams => {
+                let teams = TeamsFile::load_all()?;
+                teams
+                    .teams
+                    .iter()
+                    .map(|t| {
+                        format!(
+                            "{}  —  {} ({} agents, led by {})",
+                            t.id,
+                            t.source.title,
+                            1 + t.members.len(),
+                            t.leader.name
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            }
+            Parsed::TeamLoad { id } => {
+                let teams = TeamsFile::load_all()?;
+                let team = teams
+                    .get(&id)
+                    .cloned()
+                    .ok_or_else(|| Error::Teams(format!("no team named {id}")))?;
+                let names = crate::teams::load_team(&self.cwd, &team)?;
+                let _ = self.reg.reload();
+                self.rows = self.reg.statuses();
+                self.transcripts.clear();
+                self.push(Push::Reset);
+                if let Some(t) = self.reg.current_team() {
+                    self.push(Push::Select {
+                        agent: Team::agent_name(&t.leader),
+                    });
+                }
+                format!("loaded team {id}: {}", names.join(", "))
+            }
+            Parsed::TeamOff => {
+                let id = crate::teams::loaded_team(&self.cwd)
+                    .ok_or_else(|| Error::Teams("no team loaded".into()))?;
+                let removed = crate::teams::unload_team(&self.cwd, &id)?;
+                let _ = self.reg.reload();
+                self.rows = self.reg.statuses();
+                self.transcripts.clear();
+                self.push(Push::Reset);
+                format!("removed team {id}: {}", removed.join(", "))
+            }
+            Parsed::Round { topic } => {
+                let members = self.reg.convene(agent, &topic).await?;
+                self.notice(agent, Level::Info, format!("→ round-table with {}: {topic}", members.join(", ")));
+                for m in &members {
+                    self.notice(m, Level::Info, format!("← round-table from {agent}: {topic}"));
+                }
+                self.set_running(&members, Some(agent));
+                format!("round-table with {}", members.join(", "))
+            }
+            Parsed::Handoff { to, task } => {
+                let (h, d) = self.reg.handoff(agent, &to, &task).await?;
+                let queued = matches!(d, Disposition::Queued);
+                self.notice(
+                    &h.from,
+                    Level::Info,
+                    format!(
+                        "→ handed to {} ({}/{MAX_HANDOFF_DEPTH}){}: {}",
+                        h.to,
+                        h.depth,
+                        if queued { ", queued" } else { "" },
+                        h.task
+                    ),
+                );
+                self.notice(
+                    &h.to,
+                    Level::Info,
+                    format!("← task from {} ({}/{MAX_HANDOFF_DEPTH}): {}", h.from, h.depth, h.task),
+                );
+                self.set_running(std::slice::from_ref(&h.to), Some(agent));
+                format!("handed to {}", h.to)
+            }
+            Parsed::Unknown(c) => format!("unknown command {c} — /help"),
+            Parsed::Prompt => String::new(),
+        };
+        if !reply.is_empty() {
+            self.publish();
+            return Ok(reply);
+        }
+        self.send_prompt(agent, text, steer).await?;
+        Ok(String::new())
+    }
+
+    async fn send_prompt(&mut self, agent: &str, text: &str, steer: bool) -> Result<()> {
+        let sent = {
+            let res = if steer {
+                self.reg.steer(agent, text).await
+            } else {
+                self.reg.prompt(agent, text).await
+            };
+            match res {
+                Ok(_) => self.reg.refresh_state(agent).await.map(|_| ()),
+                Err(e) => Err(e),
+            }
+        };
+        match sent {
+            Ok(()) => {
+                // Show the user's line now; pi echoes it and the transcript
+                // merges the echo into this block.
+                self.transcripts
+                    .entry(agent.to_string())
+                    .or_default()
+                    .push(Block::User {
+                        text: text.to_string(),
+                    });
+                if let Some(r) = self.rows.iter_mut().find(|r| r.name == agent) {
+                    r.running = true;
+                    r.started = true;
+                    r.unread = false;
+                }
+                self.publish();
+                Ok(())
+            }
+            Err(e) => {
+                self.notice(agent, Level::Error, format!("pi: {e}"));
+                Err(e)
+            }
+        }
+    }
+
+    pub async fn shutdown(&mut self) {
+        self.reg.shutdown().await;
+    }
+}
+
+fn team_card(t: &Team, loaded: Option<&str>) -> TeamCard {
+    let person = |p: &crate::teams::Person| MemberCard {
+        name: p.name.clone(),
+        alias: p.alias.clone(),
+        role: p.role.clone(),
+        archetype: p.archetype.clone(),
+        agent: Team::agent_name(p),
+    };
+    TeamCard {
+        id: t.id.clone(),
+        title: if t.source.title.is_empty() {
+            t.id.replace('_', " ")
+        } else {
+            t.source.title.clone()
+        },
+        kind: t.source.kind.clone(),
+        years: t.source.years.clone(),
+        creators: t.source.creators.clone(),
+        setting: t.setting.clone(),
+        mission: t.mission.clone(),
+        dynamics: t.team_dynamics.clone(),
+        notes: t.agent_notes.clone(),
+        leader: t.leader.name.clone(),
+        leader_alias: t.leader.alias.clone(),
+        leader_agent: Team::agent_name(&t.leader),
+        leader_style: t.leader.leadership_style.clone(),
+        members: t.members.iter().map(person).collect(),
+        count: 1 + t.members.len(),
+        loaded: loaded == Some(t.id.as_str()),
+    }
+}

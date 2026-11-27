@@ -1,0 +1,16 @@
+[package]
+name = "pidors-desktop"
+description = "Native desktop GUI for pidors (egui): agent list on the left, chat on the right"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+pidors-core = { path = "../core" }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+
+eframe = { version = "0.37", features = ["default_fonts"] }
+egui = "0.37"
+egui_extras = "0.37"
+egui_commonmark = "0.26"
