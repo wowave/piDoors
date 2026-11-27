@@ -29,6 +29,7 @@ TUI is in daily use.
 
 - `isolated = true`: one git worktree per agent so parallel edits never collide.
 - [x] `crates/web`: axum + server-sent events, same `core`, no separate logic.
+- [ ] **Native desktop GUI (egui, `crates/desktop`)** — scaffolded on `core::engine`; renders empty panels on egui 0.37 (text missing). Diagnose, then finish.
 - mac app: Tauri webview around the web GUI's page (already served by `crates/web`), plus a native menu; no new logic.
 - Budgets / cost caps per agent.
 - Agent-to-agent negotiation beyond a single hand-off.

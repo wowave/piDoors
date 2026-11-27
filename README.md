@@ -59,11 +59,8 @@ pidors --help
 
 (Without installing: `cargo run --release --` instead of `pidors`.)
 
-For the **native desktop GUI** also:
-
-```sh
-cargo install --path crates/desktop        # puts `pidors-desktop` in ~/.cargo/bin
-```
+For the **native desktop GUI** (experimental, see below) also:
+`cargo install --path crates/desktop`.
 
 **3. Check**
 
@@ -129,7 +126,10 @@ screen for designers.
 | `Ctrl+K` | command palette |
 | click a tool or thinking line | expand / collapse it |
 
-### Desktop GUI (egui)
+### Desktop GUI (egui) — experimental
+
+> Work in progress: it launches but the first build renders only the empty
+> panels (text/widgets missing) on egui 0.37; not yet usable. Parked for now.
 
 The same layout as the web GUI — agents left, chat right, composer at the
 bottom — rendered natively (no browser, no webview), following the system
