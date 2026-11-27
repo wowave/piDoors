@@ -287,7 +287,7 @@ Global options: `-C <dir>` project root (default: current directory),
 ## Development
 
 ```sh
-cargo test                                  # 50 tests: unit + fake-pi integration; no model calls
+cargo test                                  # 49 tests: unit + fake-pi integration; no model calls
 cargo run -- agents
 python3 scripts/tui_smoke.py <dir> target/debug/pidors 'hello\r' 20 '/quit\r' 1   # drive the TUI in a pty
 node scripts/gui_smoke.mjs                  # drive the web page in jsdom (needs a gui on :7391)
