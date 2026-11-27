@@ -1,196 +1,301 @@
 # pidors
 
-A multi-agent system on top of [pi](https://pi.dev): persistent, named coding
-agents you talk to individually, which can hand work to each other. The
-interface is a terminal UI with the **agent list on the left** and the
-**selected agent's chat on the right**.
+A multi-agent system on top of [pi](https://pi.dev): persistent, named agents
+you talk to individually and that hand work to each other — your own coding
+agents, or preset teams of fictional characters. Two interfaces, one model:
+a **terminal UI** and a **web GUI**, both with the agent list on the left and
+the selected agent's chat on the right.
 
-> Status: MVP complete — TUI **and web GUI**, `/to` hand-offs, the agents' `delegate` tool, session resume, event log, preset teams.
+```
+┌ 260 ─────────────────┬──────────────────────────────────────────────────────────┐
+│ pidors   pi 1.6.0    │  axe   ⟳ running      glm-5.4 · 1.7k tokens · 1% ctx     │
+│                      │  Billions · team axe_capital · 6 agents led by Bobby …    │
+│ ▸ axe           ⟳     │──────────────────────────────────────────────────────────│
+│   glm-5.4 ·1.7k      │  ▸ What does the team think about a chipmaker position?   │
+│   dollar-bill  ●     │                                                        │
+│   glm-5.4            │  ✅ convene topic="chipmaker position"  — 1.2 s          │
+│   mafee              │  ┆ → round-table with dollar-bill, mafee, taylor, …       │
+│   taylor-mason       │                                                        │
+│   wags               │  **War council, synthesized.** Wags is right about the   │
+│   wendy-rhoades      │  clock…                                                 │
+│                      │                                                        │
+│ teams  help   6 agents · 2 started · 1 running                               │
+└──────────────────────┴──────────────────────────────────────────────────────────┘
+```
+
+## Contents
+
+- [Quick start on a new machine](#quick-start-on-a-new-machine)
+- [How it works](#how-it-works)
+- [Use](#use) — TUI, web GUI, keys, commands
+- [Agents](#agents) — definitions, models, tools
+- [Team interaction](#team-interaction) — hand-offs, delegation, round-tables
+- [Preset teams](#preset-teams) — the ten bundled crews, your own
+- [Sessions](#sessions)
+- [CLI reference](#cli-reference)
+- [Files on disk](#files-on-disk)
+- [Troubleshooting](#troubleshooting)
+- [Development](#development)
+
+## Quick start on a new machine
+
+**1. Prerequisites**
+
+- [Rust](https://rustup.rs) 1.88+ (`rustup update stable`) — edition 2024.
+- `pi` 1.x on your `PATH` (`pi --version`). pidors drives the installed pi; it
+  does not bundle it. Log in to a model provider once with `pi` (`/login`),
+  or set the provider's API key in the environment — agents inherit pi's
+  credentials.
+- Optional: a terminal that reports 24-bit colour and `COLORFGBG` (iTerm2,
+  Ghostty, WezTerm, kitty, Terminal.app all do) for dark/light in the TUI.
+
+**2. Build and install**
+
+```sh
+git clone <this repo> && cd pidors
+cargo install --path crates/pidors      # puts `pidors` in ~/.cargo/bin
+pidors --help
+```
+
+(Without installing: `cargo run --release --` instead of `pidors`.)
+
+**3. Check**
+
+```sh
+mkdir -p /tmp/demo && cd /tmp/demo
+pidors agents        # lists the built-in worker and reviewer, and your pi version
+pidors gui           # http://127.0.0.1:7373 opens in your browser
+```
+
+Type something to `worker`. Then try a team: `teams` → *House M.D.* → the
+dialogue opens on `house` — ask *"differential for a 32-year-old woman with
+recurrent fainting and low sodium"* and watch him convene his team.
+
+**4. Update / uninstall**
+
+```sh
+git pull && cargo install --path crates/pidors   # update
+cargo uninstall pidors; rm -rf ~/.config/pidors ~/.local/share/pidors ~/.local/state/pidors ~/.pi/agent/extensions/pidors-delegate
+```
 
 ## How it works
 
-Each agent is a long-lived `pi --mode rpc` process, started lazily on first use
-and kept alive until you quit. Agents inherit your normal `~/.pi` setup:
-settings, extensions, MCP servers, skills and credentials.
+Each agent is a long-lived `pi --mode rpc` process, started lazily on first
+use and kept alive until you quit. Agents inherit your normal `~/.pi`
+setup: settings, extensions, MCP servers, skills and credentials. pidors
+adds one small pi extension (the `delegate`/`convene` tools) that is inert
+outside pidors.
 
 ```
-┌──────────────┬──────────────────────────────────────────┐
-│ agents       │ worker                                    │
-│              │                                          │
-│ ▸ worker  ●  │  Read note.txt and tell me what it says   │
-│   reviewer   │                                          │
-│              │  ⏳ read note.txt                         │
-│              │  ✅ read — ok, 4 ms                       │
-│              │  The file contains "hello".               │
-│              │                                          │
-│              ├──────────────────────────────────────────┤
-│              │ glm-5.3 · 12.3k tokens · 6% context       │
-└──────────────┴──────────────────────────────────────────┘
+crates/core   agent definitions, registry, pi RPC client, hand-offs, teams   (UI-agnostic)
+crates/tui    terminal UI: ratatui, same agent list / chat layout
+crates/web    web GUI: one static page + JSON API + server-sent events
+crates/pidors the binary: TUI by default, `gui`, `team …`, debugging CLI
 ```
-
-## Install
-
-Requires `pi` on your `PATH` (major version 1) and a Rust toolchain.
-
-```sh
-cargo install --path crates/pidors
-```
-
-## Agents
-
-Agents are TOML files. Global definitions live in
-`~/.config/pidors/agents/*.toml`; a project can add or override them in
-`./.agents/*.toml` (project wins by name).
-
-```toml
-name = "scout"
-prompt = "You find things quickly and report compressed context."
-model = "openai/gpt-4o"          # optional; omit for your default
-tools = ["read", "grep", "find"] # optional; omit for all tools
-cwd = "."                        # optional; relative to the project root
-can_delegate = false             # may this agent hand work to others?
-```
-
-Two agents are built in: `worker` (all tools, may delegate) and `reviewer`
-(read-only: `read,grep,find,ls` plus MCP tools, enforced on the pi command
-line, cannot delegate).
-
-**MCP tools and allowlists.** Agents inherit your pi MCP servers (web search,
-fetch, …) automatically. The one way to lose them is an explicit `tools`
-list: pi then hides everything not named. Keep them with the pattern
-`tools = ["read", "grep", "find", "mcp__*"]`, which is what `reviewer` and
-the preset teams use — shell-less and read-only, but still able to search
-the web. `worker` has no list, so it has everything.
 
 ## Use
 
 ```sh
 cd your-project
-pidors                           # the TUI: agent list left, chat right
-pidors gui                       # the same layout in your browser (http://127.0.0.1:7373)
+pidors                           # TUI: agent list left, chat right
+pidors gui                       # web GUI in your browser (--port N, --no-open)
 pidors --team money_heist_crew   # preload a team, then start the TUI
 ```
 
-The web GUI (`pidors gui [--port N] [--no-open]`) has the same model as the
-TUI — agents on the left, the selected agent's chat on the right, slash
-commands in the input — plus Markdown chat, click-to-expand tool calls,
-unread badges, a command palette (`Ctrl+K`) and a teams dialog. It is a
-static page served from `127.0.0.1` with one server-sent-events stream;
-the planned mac app loads the very same page in a native webview.
+Both interfaces share one model: agents on the left (state, model, tokens),
+the selected agent's chat on the right, a composer with `agent ›`, and slash
+commands. The web GUI adds Markdown chat, click-to-expand tool output and
+reasoning, unread badges, an autocomplete menu when you type `/`, a command
+palette (`Ctrl+K`) and a team picker. `docs/INTERFACE.md` describes every
+screen for designers.
+
+### Web GUI keys
 
 | Key | Does |
 |---|---|
-| type + `Enter` | send to the selected agent (queued as a follow-up if it is busy) |
-| `Alt+Enter` | steer a running agent |
+| `Enter` | send (queued as a follow-up if the agent is busy) |
+| `Shift+Enter` | new line |
+| `Ctrl+Enter` | steer a running agent |
 | `Esc` `Esc` | abort the running agent |
-| `↑` / `↓` (input empty), `Ctrl+P`/`Ctrl+N`, `Shift+↑/↓` | previous / next agent |
-| `Tab` | next agent with unread output (completes while you type a `/command`) |
-| `PgUp` `PgDn` `Home` `End` | scroll chat; follows the bottom unless you scrolled up |
-| `Ctrl+↑/↓`, `Ctrl+Enter` | select a block, expand/collapse a tool call's output |
-| `/to <agent> <task>` | hand work to another agent; its reply is posted back into this chat |
-| `/agents [name]` | create or edit an agent definition in `$EDITOR` |
-| `/team [id]` / `/team off` | list or load a preset team, or remove the loaded one |
-| `/new`, `/reload`, `/help`, `/quit` | fresh session for this agent, re-read agent files, help, leave |
+| `Alt+↑` / `Alt+↓`, `Ctrl+P` / `Ctrl+N` | previous / next agent |
+| `Tab` | accept an autocomplete item; otherwise next agent with unread output |
+| `Ctrl+K` | command palette |
+| click a tool or thinking line | expand / collapse it |
 
-The left pane shows each agent's state (`▸` running, `●` unread output), model
-and token count; the right pane is the selected agent's chat: your messages
-with `▸`, assistant text as Markdown, tool calls as one line
-(`✅ bash command="ls" — 11 ms`) expandable with `Ctrl+Enter`. The title bar
-shows model, tokens, context-usage % and cost for the agent.
+### TUI keys
 
-Colours follow `PIDORS_THEME=light|dark`, then the terminal's `COLORFGBG`,
-then dark. Logs never touch the screen: each agent's pi stderr goes to
-`~/.local/state/pidors/logs/<agent>.log`, pidors' own to `logs/pidors.log`.
+`Enter` send · `Alt+Enter` steer · `Esc Esc` abort · `↑/↓` (empty input),
+`Ctrl+P/N`, `Shift+↑/↓` switch agent · `Tab` next unread (completes while
+typing a `/command`) · `PgUp/PgDn/Home/End` scroll · `Ctrl+↑/↓` select a
+block, `Ctrl+Enter` expand it. Colours follow `PIDORS_THEME=light|dark`, then
+`COLORFGBG`, then dark.
 
-## Hand-offs between agents
+### Slash commands (both)
 
-- **You:** `/to reviewer review the auth changes` in any chat. The task is
-  sent to `reviewer` (queued if it is busy); when it finishes, its reply is
-  posted back into the chat you typed in, so that agent can act on it.
-- **Agents:** an agent whose definition has `can_delegate = true` gets a
-  `delegate` tool (installed by pidors as a pi extension, inert outside
-  pidors). It hands a task to another agent and receives the reply as the
-  tool result. `worker` can delegate; `reviewer` cannot.
-- **Anyone on a team may delegate** (members get the tool too, with a prompt
-  rule to use it only for tasks that genuinely belong to someone else).
-- **Leaders consult by default**: the leader prompt tells them to involve the
-  team before answering a substantive question alone.
-- **Round-table** — `/round <topic>` in the leader's chat, or the leader's
-  `convene` tool — sends the topic to every teammate in parallel; when all
-  have replied, their takes are delivered to the leader together to synthesise.
-  You see `→ round-table with …`, each member's `← round-table from …`, and
-  `↩ round-table complete` in the leader's chat.
+| Command | Does |
+|---|---|
+| `/to <agent> <task>` | hand a task to another agent; its reply is posted back into this chat |
+| `/round <topic>` | put a question to every teammate at once (from the leader's chat) |
+| `/team [id]` · `/team off` | list / load a preset team, or remove the loaded one |
+| `/agents [name]` | (TUI) create or edit an agent definition in `$EDITOR`; where they live |
+| `/new` | fresh session for this agent |
+| `/reload` | re-read agent files |
+| `/help` · `/quit` | help · leave |
+
+## Agents
+
+Agents are TOML files. Global definitions live in
+`~/.config/pidors/agents/*.toml`; a project adds or overrides them in
+`./.agents/*.toml` (project wins by name). `/reload` picks up changes.
+
+```toml
+name = "scout"
+prompt = "You find things quickly and report compressed context."
+model = "provider/model-id"      # optional; omit for your pi default
+tools = ["read", "grep", "find", "mcp__*"]  # optional; omit for every tool
+cwd = "."                        # optional; relative to the project root
+can_delegate = true              # gets the `delegate` and `convene` tools
+```
+
+Two agents are built in: `worker` (all tools, may delegate) and `reviewer`
+(read-only, cannot delegate). To change a built-in — e.g. its model — create
+a file with the same name; the file wins:
+
+```toml
+# ~/.config/pidors/agents/worker.toml
+name = "worker"
+prompt = "You are a general-purpose coding agent working inside a multi-agent team."
+model = "your-provider/your-model"
+can_delegate = true
+```
+
+**Models.** `model = "provider/id"` per agent, as pi names them
+(`pi --list-models`). Omitted → pi's default. Preset teams are generated
+with `zai-coding-cn/glm-5.4`; edit the generated files or `TEAM_MODEL` in
+`crates/core/src/teams.rs` to change that.
+
+**Tools and MCP.** Agents inherit your pi MCP servers (web search, fetch, …)
+automatically. The one way to lose them is an explicit `tools` list: pi then
+hides everything not named. Keep them with the pattern `"mcp__*"` in the
+list — that is what `reviewer` and the preset teams use: no shell, no edits,
+but web search works.
+
+## Team interaction
+
+- **You → agent:** just talk to it. **You → agent, from another agent's
+  chat:** `/to reviewer check the auth code` sends the task (queued if the
+  agent is busy); when it finishes, its reply is posted back into the chat
+  you typed in, so that agent can act on it.
+- **Agent → agent:** agents with `can_delegate = true` get a `delegate` tool
+  (reply comes back as the tool result) and a `convene` tool (puts a
+  question to the whole team in parallel; all takes are delivered together
+  for the leader to synthesise). `/round <topic>` does the same from your
+  keyboard.
+- **Leaders consult by default**; members delegate when a task genuinely
+  belongs to someone else (partner, rival, leader).
 - A chain of replies is cut after **3 hops**; the refusal appears as a notice.
-- Every hand-off, reply, and process start/stop is appended to
+- Every hand-off, reply, round-table and process start/stop is appended to
   `~/.local/state/pidors/events.jsonl`.
 
 ## Preset teams
 
-`fictional_teams.yaml` ships ten fictional crews (House's diagnostic team,
+`fictional_teams.yaml` ships ten fictional crews — House's diagnostic team,
 Bobby Axelrod's Axe Capital, The Bear's kitchen, Leverage, Ocean's Eleven,
 the Money Heist crew, the Rocinante, Serenity, the Shelby Company, Kaz
-Brekker's Crows). Each person becomes an agent whose prompt is built from
-their role, archetype, expertise, personality, quirks, motivation, speaking
-style, sample line, relationship to the leader and weaknesses, plus the
-team's setting, mission, dynamics and roster — so they know who to hand
-work to.
+Brekker's Crows. Loading a team turns every character into an agent: the
+prompt is built from their role, archetype, expertise, personality, quirks,
+motivation, speaking style, sample line, relationship to the leader and
+weaknesses, plus the team's setting, mission and dynamics. Each agent also
+gets a detailed card of every teammate; members get the leader's card.
 
-```
-pidors team list                 # the catalogue
-pidors team load money_heist_crew
-pidors --team the_crows          # load, then start the TUI
-pidors team off
+```sh
+pidors team list                   # the catalogue
+pidors team load money_heist_crew  # writes .agents/*.toml, opens on the leader
+pidors --team the_crows            # load, then start the TUI
+pidors team off                    # remove the generated files (sessions stay)
 ```
 
-or inside the TUI: `/team` to list, `/team <id>` to load, `/team off` to
-remove. Loading writes one editable TOML per person into the project's
-`.agents/` (tracked in `.agents/.team`; loading another team replaces the
-previous one, and only files pidors generated). The leader may delegate;
-everyone has read-only tools. Your own teams go in
-`~/.config/pidors/teams/*.yaml` with the same schema (see `core/src/teams.rs`).
+or in the GUI's team picker (`teams` button), or `/team` in the TUI.
+Loading writes one editable TOML per person into the project's `.agents/`
+(tracked in `.agents/.team`); loading another team replaces the previous
+one, and only files pidors generated. While a team is loaded, `worker` and
+`reviewer` step aside; `/team off` brings them back.
+
+**Your own teams:** `~/.config/pidors/teams/*.yaml`, same schema
+(documented at the top of `crates/core/src/teams.rs`; later files override
+bundled teams with the same `id`).
 
 ## Sessions
 
-Each agent keeps its own pi sessions, and pidors resumes the latest one
-**for this project** on startup (matched by the working directory recorded in
-the session), so yesterday's `worker` remembers yesterday's context. `/new`
-starts a fresh session for the selected agent.
+Each agent keeps its own pi sessions under
+`~/.local/share/pidors/sessions/<agent>/`, and pidors resumes the latest one
+**for the current project** on startup (matched by the working directory
+recorded in the session), so yesterday's `worker` remembers yesterday's
+context — and a team you come back to resumes where it left off. `/new`
+starts a fresh session for the selected agent. Team agents keep their
+sessions across `/team off`.
 
-## Commands (debugging CLI)
-
-These stay useful from scripts; the TUI is the default when run without a
-subcommand.
+## CLI reference
 
 ```sh
-pidors agents                    # list agents
-pidors send <agent> <message>    # prompt an agent, stream its run
-pidors steer <agent> <message>   # steer a running agent
-pidors abort <agent>             # abort an agent's run
-pidors state <agent>             # pi state as JSON
-pidors messages <agent>          # transcript as JSON
+pidors                                  # TUI (default); `pidors tui` is the same
+pidors gui [--port N] [--no-open]       # web GUI on 127.0.0.1 (default 7373)
+pidors team list | load <id> | off      # preset teams
+pidors --team <id>                      # load a team, then start the TUI
+pidors agents                           # list agents and their definitions
+pidors send <agent> <message>           # prompt an agent, stream its run
+pidors steer <agent> <message>          # steer a running agent
+pidors abort <agent>                    # abort an agent's run
+pidors state <agent>                    # pi state as JSON
+pidors messages <agent>                 # transcript as JSON
 ```
 
-`-C <dir>` sets the project root (default: current directory).
+Global options: `-C <dir>` project root (default: current directory),
+`--no-stream` (with `send`) return once the prompt is accepted.
+
+## Files on disk
+
+| Path | Holds |
+|---|---|
+| `~/.config/pidors/agents/*.toml` | your global agent definitions (override built-ins by name) |
+| `~/.config/pidors/teams/*.yaml` | your own preset teams |
+| `<project>/.agents/*.toml`, `.agents/.team` | project agents and the loaded team (committable) |
+| `~/.local/share/pidors/sessions/<agent>/` | one pi session directory per agent |
+| `~/.local/state/pidors/events.jsonl` | hand-offs, round-tables, process events |
+| `~/.local/state/pidors/logs/<agent>.log`, `pidors.log` | each pi process's stderr; pidors' own log |
+| `~/.local/state/pidors/pidors-*.sock` | the per-project `delegate` socket (one pidors per project) |
+| `~/.pi/agent/extensions/pidors-delegate/` | the `delegate`/`convene` extension pidors installs (inert outside pidors) |
+
+## Troubleshooting
+
+- **`unsupported pi version`** — pidors checks `pi --version` at start; it
+  needs pi major version 1. `rustup`-style managed pi is fine as long as
+  `pi` is on `PATH` (override with `PIDORS_PI=/path/to/pi`).
+- **An agent cannot use web search / MCP** — its `tools` list omits
+  `"mcp__*"`. Regenerate the team (`/team off`, `/team <id>`) or add it.
+- **`delegate socket unavailable: Address already in use`** — another pidors
+  is already running for the same project (one per project).
+- **Port 7373 in use** — `pidors gui --port 7400`.
+- **Empty sidebar or stale UI in the browser** — reload; if it persists,
+  check `~/.local/state/pidors/logs/pidors.log`.
+- **A resumed agent "remembers" something wrong** — it is continuing its
+  own earlier session (in-character agents are stubborn about their past
+  statements). `/new` starts clean.
+- **Chrome cannot run headless for screenshots** — unrelated to pidors; the
+  headless checks use jsdom (`scripts/gui_smoke.mjs`).
 
 ## Development
 
 ```sh
-cargo test                                   # unit + fake-pi integration tests, no model calls
+cargo test                                  # 50 tests: unit + fake-pi integration; no model calls
 cargo run -- agents
 python3 scripts/tui_smoke.py <dir> target/debug/pidors 'hello\r' 20 '/quit\r' 1   # drive the TUI in a pty
+node scripts/gui_smoke.mjs                  # drive the web page in jsdom (needs a gui on :7391)
+node scripts/gui_sidebar_probe.mjs          # count sidebar DOM mutations during a run (healthy: < 10/min)
 ```
 
-No test needs a model call. `crates/core/tests/fake_pi.rs` contains a fake
-`pi --mode rpc` that speaks the same JSONL protocol.
+`crates/core/tests/fake_pi.rs` is a fake `pi --mode rpc` speaking the same
+JSONL protocol. `AGENTS.md` lists the design rules for anyone (or any agent)
+changing the code; `ROADMAP.md` what is deliberately not built yet.
 
-## Layout
-
-| Crate | Role |
-|---|---|
-| `crates/core` | Agent definitions, registry, pi RPC client. UI-agnostic. |
-| `crates/tui` | ratatui front-end: transcript model, app state, drawing, event loop. |
-| `crates/pidors` | Binary: TUI by default, plus the debugging CLI subcommands. |
-| `crates/web` | Web GUI: static page + JSON API + SSE over `core`. |
-| mac app (planned) | Thin native shell over `core`. |
-
-See `ROADMAP.md` for what is deliberately not built yet.
+The interface is documented for designers in `docs/INTERFACE.md`.
