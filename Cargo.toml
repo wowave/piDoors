@@ -15,3 +15,20 @@ toml = "0.8"
 thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Keep `target/` small: line tables instead of full debug info, packed debug
+# info (one file instead of thousands of .o files), and no debug info for
+# dependencies. Full info for a crate: `RUSTFLAGS=-C debuginfo=2 cargo build`.
+[profile.dev]
+debug = "line-tables-only"
+split-debuginfo = "packed"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.test]
+debug = "line-tables-only"
+split-debuginfo = "packed"
+
+[profile.test.package."*"]
+debug = false
