@@ -243,7 +243,7 @@ fn fake_registry() -> Registry {
 fn registry_lists_builtins_sorted_and_validates() {
     let reg = fake_registry();
     let names: Vec<_> = reg.agents().iter().map(|a| a.def.name.as_str()).collect();
-    assert_eq!(names, ["reviewer", "worker"]);
+    assert_eq!(names, ["reviewer", "scout", "worker"]);
     assert!(reg.get("worker").is_ok());
     assert!(matches!(
         reg.get("nope").unwrap_err(),

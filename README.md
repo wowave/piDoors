@@ -238,7 +238,19 @@ Loading writes one editable TOML per person into the project's `.agents/`
 one, and only files pidors generated. While a team is loaded, `worker` and
 `reviewer` step aside; `/team off` brings them back.
 
-**Your own teams:** `~/.config/pidors/teams/*.yaml`, same schema
+**Make a team from its name — the wizard.** In the web GUI: **teams → New
+team…** (or describe it in chat). Name a team from a film, series, book or
+game; a hidden researcher agent (`scout`) searches the web and shows you a
+short profile — title, source, setting, mission, leader and members — to
+confirm (or correct with a hint and try again). After you confirm it
+researches every member in depth — archetype, expertise, personality,
+quirks, motivation, voice, a canonical line, relationship to the leader,
+weaknesses — plus team dynamics, validates the result and saves it under
+`~/.config/pidors/teams/<id>.yaml`, where the teams menu picks it up. The
+second pass takes a few minutes for a large cast; you can keep chatting
+meanwhile. Example: *"Brooklyn Nine-Nine"* → 9 agents, led by `captain-holt`.
+
+**Your own teams by hand:** `~/.config/pidors/teams/*.yaml`, same schema
 (documented at the top of `crates/core/src/teams.rs`; later files override
 bundled teams with the same `id`).
 

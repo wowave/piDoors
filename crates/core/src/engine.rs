@@ -23,6 +23,7 @@ use crate::{
     registry::Disposition,
     teams::{Team, TeamsFile},
     transcript::{Block, Level, Transcript},
+    wizard::{self, WizardStep},
 };
 
 /// What a UI is told.
@@ -50,6 +51,10 @@ pub enum Push {
     /// The active chat changed (new, switched).
     Chat {
         chat: ChatInfo,
+    },
+    /// The team wizard changed step.
+    Wizard {
+        step: Box<WizardStep>,
     },
 }
 
@@ -106,6 +111,8 @@ pub struct Engine {
     cwd: PathBuf,
     chats: ChatStore,
     chat: Option<Chat>,
+    /// The team wizard (see [`crate::wizard`]).
+    wizard: WizardStep,
 }
 
 impl Engine {
@@ -141,6 +148,7 @@ impl Engine {
             cwd: cwd.to_path_buf(),
             chats,
             chat: None,
+            wizard: WizardStep::Idle,
         };
         let newest = e
             .chats
@@ -379,6 +387,9 @@ impl Engine {
                         "↩ round-table complete — synthesising the team's takes",
                     );
                 }
+                if agent == "scout" {
+                    self.wizard_on_settled(&reply).await;
+                }
                 if let Some(outcome) = self.reg.settle(&agent, &reply).await {
                     match outcome {
                         Ok(h) if h.via_tool => {
@@ -544,7 +555,7 @@ impl Engine {
     fn publish(&mut self) {
         let statuses = self.reg.statuses();
         let live: Vec<String> = statuses.iter().map(|s| s.name.clone()).collect();
-        for r in &statuses {
+        for r in statuses.iter().filter(|r| !r.hidden) {
             match self.rows.iter_mut().find(|o| o.name == r.name) {
                 Some(old) => {
                     old.running = r.running;
@@ -562,6 +573,160 @@ impl Engine {
         self.push(Push::Status {
             agents: self.rows.clone(),
         });
+    }
+
+    // ------------------------------------------------------------- wizard
+
+    pub fn wizard(&self) -> &WizardStep {
+        &self.wizard
+    }
+
+    /// Pass 1: identify the team from its name.
+    pub async fn wizard_start(&mut self, name: &str, hint: &str) -> Result<()> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(crate::Error::Teams("name the team first".into()));
+        }
+        self.wizard_abort_scout().await;
+        self.reg.ensure_started("scout").await?;
+        self.reg.new_session("scout").await?;
+        self.transcripts.insert("scout".into(), Transcript::new());
+        self.wizard = WizardStep::Researching {
+            name: name.to_string(),
+            hint: hint.trim().to_string(),
+        };
+        self.reg
+            .prompt("scout", &wizard::identify_prompt(name, hint))
+            .await?;
+        self.reg.record_chat_session("scout", None);
+        self.push_wizard();
+        Ok(())
+    }
+
+    /// The user confirmed the profile: pass 2, the full personas.
+    pub async fn wizard_confirm(&mut self) -> Result<()> {
+        let WizardStep::Confirming { profile, .. } = &self.wizard else {
+            return Err(crate::Error::Teams("nothing to confirm".into()));
+        };
+        let profile = profile.clone();
+        self.wizard = WizardStep::Detailing {
+            profile: profile.clone(),
+        };
+        self.reg
+            .prompt("scout", &wizard::detail_prompt(&profile))
+            .await?;
+        self.push_wizard();
+        Ok(())
+    }
+
+    /// Not the team (or a failed pass): search again with a hint.
+    pub async fn wizard_retry(&mut self, hint: &str) -> Result<()> {
+        enum Again {
+            Identify(String),
+            Detail(Box<Team>),
+        }
+        let again = match &self.wizard {
+            WizardStep::Confirming { name, .. } => Again::Identify(name.clone()),
+            WizardStep::Failed {
+                profile: Some(p), ..
+            } => Again::Detail(Box::new(p.clone())),
+            WizardStep::Failed { name, .. } => Again::Identify(name.clone()),
+            _ => return Err(crate::Error::Teams("nothing to retry".into())),
+        };
+        match again {
+            Again::Identify(name) => {
+                self.reg.new_session("scout").await?;
+                self.reg
+                    .prompt("scout", &wizard::identify_prompt(&name, hint))
+                    .await?;
+                self.wizard = WizardStep::Researching {
+                    name,
+                    hint: hint.trim().to_string(),
+                };
+            }
+            Again::Detail(profile) => {
+                let profile = *profile;
+                self.reg.new_session("scout").await?;
+                let prompt = format!("{}. {}", hint.trim(), wizard::detail_prompt(&profile));
+                self.reg.prompt("scout", &prompt).await?;
+                self.wizard = WizardStep::Detailing { profile };
+            }
+        }
+        self.push_wizard();
+        Ok(())
+    }
+
+    pub async fn wizard_cancel(&mut self) {
+        self.wizard_abort_scout().await;
+        self.wizard = WizardStep::Idle;
+        self.push_wizard();
+    }
+
+    /// Load the team the wizard just produced.
+    pub async fn wizard_load(&mut self) -> Result<String> {
+        let WizardStep::Done { team, .. } = &self.wizard else {
+            return Err(crate::Error::Teams("no finished team to load".into()));
+        };
+        let id = team.id.clone();
+        self.command("_", &format!("/team {id}"), false).await
+    }
+
+    async fn wizard_abort_scout(&mut self) {
+        if self
+            .reg
+            .get("scout")
+            .map(|a| a.is_running())
+            .unwrap_or(false)
+        {
+            let _ = self.reg.abort("scout").await;
+        }
+    }
+
+    fn push_wizard(&mut self) {
+        self.push(Push::Wizard {
+            step: Box::new(self.wizard.clone()),
+        });
+    }
+
+    /// A settled scout advances the wizard.
+    async fn wizard_on_settled(&mut self, reply: &str) {
+        match &self.wizard {
+            WizardStep::Researching { name, .. } => {
+                let name = name.clone();
+                self.wizard = match wizard::parse_team(reply, false) {
+                    Ok(profile) => WizardStep::Confirming { name, profile },
+                    Err(e) => WizardStep::Failed {
+                        name: name.clone(),
+                        message: format!("could not read the scout's profile: {e}"),
+                        profile: None,
+                    },
+                };
+            }
+            WizardStep::Detailing { profile } => {
+                let expected = profile.source.title.clone();
+                self.wizard = match wizard::parse_team(reply, true) {
+                    Ok(mut team) => {
+                        // Keep the user's team id stable across saves.
+                        team.id = crate::teams::slug(&expected);
+                        match wizard::save(&team) {
+                            Ok(path) => WizardStep::Done { team, path },
+                            Err(e) => WizardStep::Failed {
+                                name: crate::teams::slug(&expected),
+                                message: format!("could not save the team: {e}"),
+                                profile: Some(profile.clone()),
+                            },
+                        }
+                    }
+                    Err(e) => WizardStep::Failed {
+                        name: crate::teams::slug(&expected),
+                        message: format!("could not read the scout's team sheet: {e}"),
+                        profile: Some(profile.clone()),
+                    },
+                };
+            }
+            _ => return,
+        }
+        self.push_wizard();
     }
 
     // ------------------------------------------------------------ queries

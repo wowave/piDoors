@@ -38,9 +38,12 @@ pub struct AgentDef {
     /// Whether the agent may hand work to other agents. Off by default.
     #[serde(default)]
     pub can_delegate: bool,
-    /// Reserved for isolated git worktrees (see ROADMAP.md). Parsed, not yet acted on.
+    /// Reserved for isolated worktrees (see ROADMAP.md). Parsed, not yet acted on.
     #[serde(default)]
     pub isolated: bool,
+    /// Not shown in agent lists; used by pidors itself (the team wizard's scout).
+    #[serde(default)]
+    pub hidden: bool,
 }
 
 /// Where a definition came from; project scope wins over global.
@@ -76,6 +79,7 @@ pub fn builtin_agents() -> Vec<AgentDef> {
             cwd: None,
             can_delegate: true,
             isolated: false,
+            hidden: false,
         },
         AgentDef {
             name: "reviewer".into(),
@@ -96,6 +100,25 @@ pub fn builtin_agents() -> Vec<AgentDef> {
             cwd: None,
             can_delegate: false,
             isolated: false,
+            hidden: false,
+        },
+        AgentDef {
+            name: "scout".into(),
+            prompt: "You are a researcher. You find facts on the web and report them \
+                     precisely and compactly. When asked for JSON, output exactly one \
+                     JSON object in a ```json fenced block and nothing else after it."
+                .into(),
+            model: None,
+            tools: Some(
+                ["read", "grep", "find", "ls", "mcp__*"]
+                    .iter()
+                    .map(|s| s.to_string())
+                    .collect(),
+            ),
+            cwd: None,
+            can_delegate: false,
+            isolated: false,
+            hidden: true,
         },
     ]
 }
@@ -165,17 +188,15 @@ pub fn load_agents(project_root: &Path, global_dir: Option<&Path>) -> Vec<Loaded
         };
     };
 
-    // With a preset team loaded, the generic worker/reviewer step aside;
-    // `/team off` brings them back.
-    if crate::teams::loaded_team(project_root).is_none() {
-        for def in builtin_agents() {
-            upsert(LoadedAgent {
-                def,
-                source: Source::Builtin,
-                path: None,
-            });
-        }
+    for def in builtin_agents() {
+        upsert(LoadedAgent {
+            def,
+            source: Source::Builtin,
+            path: None,
+        });
     }
+    // (With a preset team loaded the generic worker/reviewer step aside
+    // below; the internal scout stays.)
 
     let project_dir = project_root.join(".agents");
     let dirs = [
@@ -294,6 +315,8 @@ mod tests {
         assert!(parse_agent_file(&bad_name).is_err());
         assert!(parse_agent_file(&empty).is_err());
         assert!(parse_agent_file(&unknown).is_err());
+        let hidden: AgentDef = toml::from_str("name='x'\nprompt='p'\nhidden=true\n").unwrap();
+        assert!(hidden.hidden);
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -321,8 +344,8 @@ mod tests {
 
         let agents = load_agents(&project, Some(&global));
         let names: Vec<_> = agents.iter().map(|a| a.def.name.as_str()).collect();
-        assert_eq!(names, ["extra", "reviewer", "worker"]);
-        let worker = &agents[2];
+        assert_eq!(names, ["extra", "reviewer", "scout", "worker"]);
+        let worker = agents.iter().find(|a| a.def.name == "worker").unwrap();
         assert_eq!(worker.def.prompt, "project worker");
         assert_eq!(worker.source, Source::Project);
         let _ = fs::remove_dir_all(&project);
@@ -335,7 +358,7 @@ mod tests {
         fs::create_dir_all(project.join(".agents")).unwrap();
         fs::write(project.join(".agents").join("x.toml"), "this is not toml =").unwrap();
         let agents = load_agents(&project, None);
-        assert_eq!(agents.len(), 2);
+        assert_eq!(agents.len(), 3);
         let _ = fs::remove_dir_all(&project);
     }
 }

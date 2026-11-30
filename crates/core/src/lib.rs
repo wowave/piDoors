@@ -18,6 +18,7 @@ pub mod rpc;
 pub mod sessions;
 pub mod teams;
 pub mod transcript;
+pub mod wizard;
 
 pub use engine::{Engine, Push, TeamCard};
 pub use error::{Error, Result};

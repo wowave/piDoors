@@ -177,6 +177,11 @@ fn router(state: Arc<Shared>) -> Router {
         .route("/api/chats/new", post(api_chats_new))
         .route("/api/chats/switch", post(api_chats_switch))
         .route("/api/chats/delete", post(api_chats_delete))
+        .route("/api/wizard/start", post(api_wizard_start))
+        .route("/api/wizard/confirm", post(api_wizard_confirm))
+        .route("/api/wizard/retry", post(api_wizard_retry))
+        .route("/api/wizard/cancel", post(api_wizard_cancel))
+        .route("/api/wizard/load", post(api_wizard_load))
         .route("/api/command", post(api_command))
         .route("/api/abort/{agent}", post(api_abort))
         .route("/api/select/{agent}", post(api_select))
@@ -216,6 +221,7 @@ async fn api_state(State(st): State<Arc<Shared>>) -> Json<Value> {
         "max_handoff_depth": pidors_core::config::MAX_HANDOFF_DEPTH,
         "team": team,
         "chat": e.current_chat(),
+        "wizard": e.wizard(),
     }))
 }
 
@@ -276,6 +282,57 @@ async fn api_chats_delete(State(st): State<Arc<Shared>>, Json(body): Json<Value>
     Ok(Json(json!({ "ok": true, "chats": chats })))
 }
 
+fn body_str(body: &Value, key: &str) -> String {
+    body.get(key)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .trim()
+        .to_string()
+}
+
+async fn api_wizard_start(State(st): State<Arc<Shared>>, Json(body): Json<Value>) -> ApiResult {
+    let mut e = st.engine.lock().await;
+    let r = e
+        .wizard_start(&body_str(&body, "name"), &body_str(&body, "hint"))
+        .await;
+    forward(&st, &mut e);
+    r?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn api_wizard_confirm(State(st): State<Arc<Shared>>) -> ApiResult {
+    let mut e = st.engine.lock().await;
+    let r = e.wizard_confirm().await;
+    forward(&st, &mut e);
+    r?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn api_wizard_retry(State(st): State<Arc<Shared>>, Json(body): Json<Value>) -> ApiResult {
+    let mut e = st.engine.lock().await;
+    let r = e.wizard_retry(&body_str(&body, "hint")).await;
+    forward(&st, &mut e);
+    r?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn api_wizard_cancel(State(st): State<Arc<Shared>>) -> Json<Value> {
+    let mut e = st.engine.lock().await;
+    e.wizard_cancel().await;
+    forward(&st, &mut e);
+    Json(json!({ "ok": true }))
+}
+
+async fn api_wizard_load(State(st): State<Arc<Shared>>) -> ApiResult {
+    let mut e = st.engine.lock().await;
+    let r = e.wizard_load().await;
+    forward(&st, &mut e);
+    match r {
+        Ok(msg) => Ok(Json(json!({ "ok": true, "message": msg }))),
+        Err(err) => Err(ApiError(err.to_string())),
+    }
+}
+
 /// A line from the input box.
 async fn api_command(State(st): State<Arc<Shared>>, Json(body): Json<Value>) -> ApiResult {
     let agent = body
@@ -330,6 +387,7 @@ async fn api_events(State(st): State<Arc<Shared>>) -> Response {
             Push::Reset => "reset",
             Push::Select { .. } => "select",
             Push::Chat { .. } => "chat",
+            Push::Wizard { .. } => "wizard",
         };
         Ok::<_, std::convert::Infallible>(
             SseEvent::default()

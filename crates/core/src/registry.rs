@@ -54,6 +54,8 @@ pub struct AgentStatus {
     pub unread: bool,
     /// Whether the agent may hand work to others (from its definition).
     pub can_delegate: bool,
+    /// Not shown in agent lists (pidors-internal agents).
+    pub hidden: bool,
 }
 
 /// One agent and its process.
@@ -79,6 +81,7 @@ impl Agent {
             session_file: None,
             unread: false,
             can_delegate: la.def.can_delegate,
+            hidden: la.def.hidden,
         };
         Self {
             def: la.def,

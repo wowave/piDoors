@@ -23,7 +23,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     config::AgentDef,
@@ -46,7 +46,8 @@ pub struct TeamsFile {
     pub teams: Vec<Team>,
 }
 
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default)]
 pub struct Team {
     pub id: String,
     #[serde(default)]
@@ -66,7 +67,7 @@ pub struct Team {
     pub agent_notes: String,
 }
 
-#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct Source {
     pub title: String,
@@ -108,7 +109,7 @@ fn string_or_list<'de, D: serde::Deserializer<'de>>(
     d.deserialize_any(V)
 }
 
-#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct Person {
     pub name: String,
@@ -133,7 +134,7 @@ pub struct Person {
     pub catchphrases: Vec<String>,
 }
 
-#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct Ally {
     pub name: String,
@@ -246,6 +247,7 @@ impl Team {
                     // Everyone may hand work out; the prompt says to whom.
                     can_delegate: true,
                     isolated: false,
+                    hidden: false,
                 }
             })
             .collect()

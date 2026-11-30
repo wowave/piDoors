@@ -71,6 +71,17 @@
   <ul id="chat-list"></ul>
 </dialog>
 
+<dialog id="wizard">
+  <header>
+    <div>
+      <h2>New team</h2>
+      <p class="muted small">Name a team from a film, series, book or game. pidors searches the web to identify it, you confirm, then it researches every member and adds the team to the menu.</p>
+    </div>
+    <button id="wizard-close" class="link">close</button>
+  </header>
+  <div id="wizard-body"></div>
+</dialog>
+
 <dialog id="teams" class="wide">
   <header>
     <div>
@@ -80,6 +91,7 @@
     <button id="teams-close" class="link">close · Esc</button>
   </header>
   <div class="toolbar">
+    <button id="btn-wizard" class="primary">New team…</button>
     <input id="team-filter" placeholder="Filter by title, character, role or source…" autocomplete="off">
     <span id="team-filter-count" class="muted small"></span>
   </div>

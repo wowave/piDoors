@@ -325,6 +325,7 @@ impl App {
             }
             Push::Toast { text } => self.toast(text),
             Push::Chat { .. } => {}
+            Push::Wizard { .. } => {}
             Push::Reset => {
                 // Keep selection if the agent still exists; a Select may follow.
                 if let Some(sel) = &self.selected

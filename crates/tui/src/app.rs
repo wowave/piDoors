@@ -212,6 +212,7 @@ impl App {
     pub fn new(statuses: Vec<pidors_core::AgentStatus>, theme: Theme) -> Self {
         let rows: Vec<AgentRow> = statuses
             .into_iter()
+            .filter(|s| !s.hidden)
             .map(|s| AgentRow {
                 name: s.name,
                 running: s.running,
@@ -880,6 +881,7 @@ mod tests {
             session_file: None,
             unread: false,
             can_delegate: false,
+            hidden: false,
         }
     }
 

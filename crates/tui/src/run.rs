@@ -85,6 +85,7 @@ pub async fn run(cwd: PathBuf) -> Result<()> {
                     session_file: None,
                     unread: false,
                     can_delegate: false,
+                    hidden: false,
                 });
             }
         }

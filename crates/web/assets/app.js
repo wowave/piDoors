@@ -7,7 +7,7 @@
     usage: $("#chat-usage"), teamInfo: $("#team-info"), input: $("#input"), prompt: $("#prompt-label"), toast: $("#toast"),
     status: $("#statusbar"), counts: $("#counts"), version: $("#pi-version"),
     help: $("#help"), helpText: $("#help-text"), palette: $("#palette"), paletteInput: $("#palette-input"),
-    paletteList: $("#palette-list"), chats: $("#chats"), chatList: $("#chat-list"), chatTitle: $("#chat-title"), teams: $("#teams"), teamGrid: $("#team-grid"), teamFilter: $("#team-filter"), teamFilterCount: $("#team-filter-count"), suggest: $("#suggest"),
+    paletteList: $("#palette-list"), chats: $("#chats"), chatList: $("#chat-list"), chatTitle: $("#chat-title"), teams: $("#teams"), teamGrid: $("#team-grid"), wizard: $("#wizard"), wizardBody: $("#wizard-body"), teamFilter: $("#team-filter"), teamFilterCount: $("#team-filter-count"), suggest: $("#suggest"),
   };
 
   const state = {
@@ -38,6 +38,7 @@
   function setState(s) {
     state.agents = s.agents; state.commands = s.commands; state.helpText = s.help; state.team = s.team;
     if (s.chat) state.chat = s.chat;
+    state.wizard = s.wizard;
     renderTeamInfo(); renderChatTitle();
     el.version.textContent = "pi " + s.pi_version;
     el.helpText.textContent = s.help;
@@ -53,6 +54,64 @@
     el.teamInfo.classList.remove("hidden");
     el.teamInfo.innerHTML = `<b>${escapeHtml(t.title)}</b> · team ${escapeHtml(t.id)} · ${t.members} agents led by ${escapeHtml(t.leader)}${t.leader_alias ? ` (“${escapeHtml(t.leader_alias)}”)` : ""} — ${escapeHtml(t.mission)}`;
     el.teamInfo.title = [t.kind && `${t.kind}${t.years ? `, ${t.years}` : ""}`, t.creators, t.setting, "", "How the team works: " + t.dynamics].filter(Boolean).join("\n");
+  }
+
+  // ------------------------------------------------------------- team wizard
+  function renderWizard() {
+    const w = state.wizard || { step: "idle" };
+    const b = el.wizardBody;
+    b.innerHTML = "";
+    const step = document.createElement("div"); step.className = "step";
+    const row = (...nodes) => { const r = document.createElement("div"); r.className = "row"; r.append(...nodes); return r; };
+    const btn = (label, cls, onclick) => { const x = document.createElement("button"); x.className = cls; x.textContent = label; x.onclick = onclick; return x; };
+    const text = (t, cls) => { const d = document.createElement("div"); d.className = cls || "muted"; d.textContent = t; return d; };
+    const spacer = () => { const s = document.createElement("span"); s.className = "spacer"; return s; };
+    const chip = (display, role, leader) => { const c = document.createElement("span"); c.className = "chip" + (leader ? " leader" : ""); c.innerHTML = `<b>${escapeHtml(display)}</b><br><span class="role">${escapeHtml(role)}</span>`; return c; };
+    const spinner = (t) => { const d = document.createElement("div"); d.innerHTML = `<span class="spinner"></span>${escapeHtml(t)}`; return d; };
+    const input = (id, placeholder) => { const i = document.createElement("input"); i.type = "text"; i.id = id; i.placeholder = placeholder; i.autocomplete = "off"; return i; };
+    const cancel = btn("Cancel", "secondary", () => api("/api/wizard/cancel", {}).catch(() => {}));
+    if (w.step === "idle") {
+      const name = input("wizard-name", "Team name — e.g. Brooklyn Nine-Nine, the Expanse crew, Ocean's Eleven");
+      const hint = input("wizard-hint", "Optional hint: year, medium, creator…");
+      const go = btn("Research", "primary", async () => { try { await api("/api/wizard/start", { name: name.value, hint: hint.value }); } catch (e) { toast(e.message); } });
+      name.onkeydown = (e) => { if (e.key === "Enter") go.click(); };
+      step.append(text("Which team? Name it; pidors searches the web to identify it, you confirm, then it researches every member and adds the team to the menu."), name, hint, row(go));
+      setTimeout(() => name.focus(), 50);
+    } else if (w.step === "researching") {
+      step.append(spinner(`Searching the web for “${w.name}”…`), row(cancel));
+    } else if (w.step === "confirming") {
+      const p = w.profile;
+      const card = document.createElement("div"); card.className = "profile";
+      card.innerHTML = `<h3>${escapeHtml(p.source?.title || "")}</h3>
+        <div class="muted">${escapeHtml([p.source?.kind, p.source?.years].filter(Boolean).join(" · "))}${p.source?.creators ? ` — ${escapeHtml(p.source.creators)}` : ""}</div>
+        ${p.setting ? `<div>${escapeHtml(p.setting)}</div>` : ""}
+        ${p.mission ? `<div><b>Mission:</b> ${escapeHtml(p.mission)}</div>` : ""}`;
+      const people = document.createElement("div"); people.className = "people";
+      people.appendChild(chip(p.leader?.alias || p.leader?.name || "?", p.leader?.role || "leader", true));
+      for (const m of p.members || []) people.appendChild(chip(m.alias || m.name, m.role || "", false));
+      card.appendChild(people);
+      const hint = input("wizard-hint2", "Not it? Say what you meant (year, medium, creator…)");
+      const yes = btn("Yes, this is it — research the members", "primary", () => api("/api/wizard/confirm", {}).catch((e) => toast(e.message)));
+      const again = btn("Try again", "secondary", () => api("/api/wizard/retry", { hint: hint.value || "a different team" }).catch((e) => toast(e.message)));
+      step.append(text("Is this the team you meant?"), card, hint, row(yes, again, spacer(), cancel));
+    } else if (w.step === "detailing") {
+      const n = (w.profile?.members?.length || 0) + 1;
+      step.append(spinner(`Researching ${n} members in depth — archetypes, quirks, voice, relationships. This takes a few minutes; you can keep chatting meanwhile.`), row(cancel));
+    } else if (w.step === "done") {
+      const t = w.team;
+      step.append(text(`Saved “${t.source?.title || t.id}” with ${(t.members?.length || 0) + 1} agents. It is in the teams menu now.`, ""), text(w.path, "muted"));
+      step.append(row(btn("Load this team", "primary", async () => { el.wizard.close(); try { const r = await api("/api/wizard/load", {}); if (r.message) toast(r.message); } catch (e) { toast(e.message); } }), btn("Close", "secondary", () => el.wizard.close())));
+    } else if (w.step === "failed") {
+      const hint = input("wizard-hint3", "Optional hint before trying again");
+      step.append(text(w.message, "error"), hint, row(btn("Try again", "primary", () => api("/api/wizard/retry", { hint: hint.value }).catch((e) => toast(e.message))), cancel));
+    }
+    b.appendChild(step);
+  }
+
+  function openWizard() {
+    el.teams.close();
+    renderWizard();
+    if (!el.wizard.open) el.wizard.showModal();
   }
 
   function renderChatTitle() {
@@ -443,6 +502,7 @@
     es.addEventListener("agent", (e) => { const p = JSON.parse(e.data); scheduleRefresh(p.agent); });
     es.addEventListener("toast", (e) => toast(JSON.parse(e.data).text));
     es.addEventListener("chat", (e) => { state.chat = JSON.parse(e.data).chat; renderChatTitle(); });
+    es.addEventListener("wizard", (e) => { state.wizard = JSON.parse(e.data).step; if (el.wizard.open) renderWizard(); else if (state.wizard.step === "done") { openWizard(); } });
     es.addEventListener("select", async (e) => { const a = JSON.parse(e.data).agent; if (state.agents.some((x) => x.name === a)) await select(a); });
     es.addEventListener("reset", async () => { const s = await fetchState(); if (!s) return; setState(s); state.transcripts.clear(); await refreshTranscript(state.selected, true); });
     es.onerror = () => setTimeout(connect, 1000);
@@ -491,6 +551,8 @@
   $("#btn-new-chat").onclick = newChat;
   $("#help-close").onclick = () => el.help.close();
   $("#btn-teams").onclick = openTeams;
+  $("#btn-wizard").onclick = openWizard;
+  $("#wizard-close").onclick = () => { el.wizard.close(); const w = state.wizard; if (w && !["idle", "done", "confirming"].includes(w.step)) api("/api/wizard/cancel", {}).catch(() => {}); };
   $("#teams-close").onclick = () => el.teams.close();
   el.teamFilter.addEventListener("input", () => renderTeamGrid(el.teamFilter.value));
   el.teamFilter.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); const first = teamCards.find((c) => !c.classList.contains("hidden")); if (first) loadTeam(first.dataset.id || first.querySelector("footer .small").textContent); } });
