@@ -64,11 +64,11 @@ pub fn identify_prompt(name: &str, hint: &str) -> String {
            \"source\": {{ \"title\": \"...\", \"type\": \"film|tv_series|novel|game\", \"creators\": \"...\", \"years\": \"1999-2001\" }},
            \"setting\": \"Where and when, 1-2 sentences.\",
            \"mission\": \"What the team is for, 1-2 sentences.\",
-           \"leader\": {{ \"name\": \"Full name\", \"alias\": \"\" or short name they go by\", \"role\": \"...\", \"archetype\": \"...\" }},
-           \"members\": [ {{ \"name\": \"Full name\", \"alias\": \"\", \"role\": \"...\" }} ]
+           \"leader\": {{ \"name\": \"Full name\", \"alias\": \"\" or short name they go by\", \"role\": \"...\", \"archetype\": \"...\", \"avatar\": \"one emoji that suits them\" }},
+           \"members\": [ {{ \"name\": \"Full name\", \"alias\": \"\", \"role\": \"...\", \"avatar\": \"one emoji\" }} ]
          }}\n```\n\
          Rules: list only the core team (3–10 people); `alias` is the familiar name when it \
-         differs from the real one (\"Berlin\" for Andrés de Fonollosa), else \"\". No prose \
+         differs from the real one (\"Berlin\" for Andrés de Fonollosa), else \"\"; `avatar` is one emoji that fits the character. No prose \
          outside the JSON block.",
         if hint.trim().is_empty() { String::new() } else { format!(" ({hint})") }
     )
@@ -101,17 +101,17 @@ pub fn detail_prompt(profile: &Team) -> String {
          ```json\n{{
            \"source\": {{ \"title\": \"...\", \"type\": \"...\", \"creators\": \"...\", \"years\": \"...\" }},
            \"setting\": \"...\", \"mission\": \"...\",
-           \"leader\": {{ \"name\": \"...\", \"alias\": \"...\", \"role\": \"...\", \"archetype\": \"...\",
+           \"leader\": {{ \"name\": \"...\", \"alias\": \"...\", \"role\": \"...\", \"archetype\": \"...\", \"avatar\": \"...\",
              \"expertise\": [\"...\"], \"personality\": [\"...\"], \"quirks\": [\"...\"], \"motivation\": \"...\",
              \"speaking_style\": \"...\", \"sample_line\": \"...\", \"dynamic_with_leader\": \"n/a\",
              \"weaknesses\": [\"...\"], \"leadership_style\": \"...\", \"catchphrases\": [\"...\"] }},
-           \"members\": [ {{ \"name\": \"...\", \"alias\": \"...\", \"role\": \"...\", \"archetype\": \"...\",
+           \"members\": [ {{ \"name\": \"...\", \"alias\": \"...\", \"role\": \"...\", \"archetype\": \"...\", \"avatar\": \"...\",
              \"expertise\": [\"...\"], \"personality\": [\"...\"], \"quirks\": [\"...\"], \"motivation\": \"...\",
              \"speaking_style\": \"...\", \"sample_line\": \"...\", \"dynamic_with_leader\": \"...\", \"weaknesses\": [\"...\"] }} ],
            \"team_dynamics\": \"...\", \"agent_notes\": \"...\"
          }}\n```\n\
-         Keep every list item short (one line). Keep the same names and aliases as given. \
-         No prose outside the JSON block.",
+         Keep every list item short (one line). Keep the same names, aliases and avatars as \
+         given. No prose outside the JSON block.",
         profile.source.title,
         names.iter().map(|n| format!("- {n}")).collect::<Vec<_>>().join("\n")
     )

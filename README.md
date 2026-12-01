@@ -168,6 +168,7 @@ Agents are TOML files. Global definitions live in
 ```toml
 name = "scout"
 prompt = "You find things quickly and report compressed context."
+avatar = "🔭"                   # optional: an emoji shown as the agent's avatar
 model = "provider/model-id"      # optional; omit for your pi default
 tools = ["read", "grep", "find", "mcp__*"]  # optional; omit for every tool
 cwd = "."                        # optional; relative to the project root
@@ -252,7 +253,11 @@ meanwhile. Example: *"Brooklyn Nine-Nine"* → 9 agents, led by `captain-holt`.
 
 **Your own teams by hand:** `~/.config/pidors/teams/*.yaml`, same schema
 (documented at the top of `crates/core/src/teams.rs`; later files override
-bundled teams with the same `id`).
+bundled teams with the same `id`). Every person may carry an `avatar`: one
+emoji. pidors renders it as a 128×128 avatar (the emoji on a colour pair
+derived from the name; initials when there is none) in the sidebar, the
+chat header, team cards and messages. All bundled teams have one; the
+wizard picks one per character.
 
 ## Chats and history
 

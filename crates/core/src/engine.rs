@@ -88,6 +88,7 @@ pub struct TeamCard {
     pub leader_alias: String,
     pub leader_agent: String,
     pub leader_style: String,
+    pub leader_avatar: String,
     pub members: Vec<MemberCard>,
     pub count: usize,
     pub loaded: bool,
@@ -100,6 +101,7 @@ pub struct MemberCard {
     pub role: String,
     pub archetype: String,
     pub agent: String,
+    pub avatar: String,
 }
 
 pub struct Engine {
@@ -178,7 +180,7 @@ impl Engine {
             }
             let _ = self.reg.refresh_state(&name).await;
         }
-        self.rows = self.reg.statuses();
+        self.sync_rows();
     }
 
     fn chat_title_line(&self) -> Option<String> {
@@ -331,6 +333,16 @@ impl Engine {
     /// Take everything that happened since the last call.
     pub fn drain(&mut self) -> Vec<Push> {
         self.outbox.drain(..).collect()
+    }
+
+    /// Rows as the UI shows them: pidors-internal (hidden) agents left out.
+    fn sync_rows(&mut self) {
+        self.rows = self
+            .reg
+            .statuses()
+            .into_iter()
+            .filter(|r| !r.hidden)
+            .collect();
     }
 
     fn push(&mut self, p: Push) {
@@ -524,7 +536,7 @@ impl Engine {
                 self.transcripts.insert(name, Transcript::from_messages(&m));
             }
         }
-        self.rows = self.reg.statuses();
+        self.sync_rows();
         self.push(Push::Reset);
     }
 
@@ -565,6 +577,7 @@ impl Engine {
                     old.total_tokens = r.total_tokens.or(old.total_tokens);
                     old.cost_usd = r.cost_usd.or(old.cost_usd);
                     old.can_delegate = r.can_delegate;
+                    old.avatar = r.avatar.clone().or(old.avatar.take());
                 }
                 None => self.rows.push(r.clone()),
             }
@@ -807,7 +820,7 @@ impl Engine {
             }
             Parsed::Reload => {
                 let removed = self.reg.reload();
-                self.rows = self.reg.statuses();
+                self.sync_rows();
                 self.push(Push::Reset);
                 if removed.is_empty() {
                     "reloaded agent definitions".into()
@@ -841,7 +854,7 @@ impl Engine {
                     .ok_or_else(|| Error::Teams(format!("no team named {id}")))?;
                 let names = crate::teams::load_team(&self.cwd, &team)?;
                 let _ = self.reg.reload();
-                self.rows = self.reg.statuses();
+                self.sync_rows();
                 self.transcripts.clear();
                 self.push(Push::Reset);
                 if let Some(t) = self.reg.current_team() {
@@ -856,7 +869,7 @@ impl Engine {
                     .ok_or_else(|| Error::Teams("no team loaded".into()))?;
                 let removed = crate::teams::unload_team(&self.cwd, &id)?;
                 let _ = self.reg.reload();
-                self.rows = self.reg.statuses();
+                self.sync_rows();
                 self.transcripts.clear();
                 self.push(Push::Reset);
                 format!("removed team {id}: {}", removed.join(", "))
@@ -967,6 +980,7 @@ impl Engine {
 
 fn team_card(t: &Team, loaded: Option<&str>) -> TeamCard {
     let person = |p: &crate::teams::Person| MemberCard {
+        avatar: p.avatar.clone(),
         name: p.name.clone(),
         alias: p.alias.clone(),
         role: p.role.clone(),
@@ -991,6 +1005,7 @@ fn team_card(t: &Team, loaded: Option<&str>) -> TeamCard {
         leader_alias: t.leader.alias.clone(),
         leader_agent: Team::agent_name(&t.leader),
         leader_style: t.leader.leadership_style.clone(),
+        leader_avatar: t.leader.avatar.clone(),
         members: t.members.iter().map(person).collect(),
         count: 1 + t.members.len(),
         loaded: loaded == Some(t.id.as_str()),

@@ -86,6 +86,7 @@ pub async fn run(cwd: PathBuf) -> Result<()> {
                     unread: false,
                     can_delegate: false,
                     hidden: false,
+                    avatar: None,
                 });
             }
         }

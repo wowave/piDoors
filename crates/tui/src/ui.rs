@@ -59,8 +59,13 @@ fn draw_agents(app: &mut App, frame: &mut Frame<'_>, area: Rect, theme: &Theme) 
         } else {
             Span::raw("  ")
         };
+        let avatar = r
+            .avatar
+            .as_deref()
+            .map(|a| format!("{a} "))
+            .unwrap_or_default();
         let name = Span::styled(
-            format!("{:<12}", r.name),
+            format!("{avatar}{:<12}", r.name),
             theme.text.add_modifier(Modifier::BOLD),
         );
         let state = if r.running {

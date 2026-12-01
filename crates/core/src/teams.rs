@@ -128,6 +128,9 @@ pub struct Person {
     pub dynamic_with_leader: String,
     #[serde(deserialize_with = "string_or_list")]
     pub weaknesses: Vec<String>,
+    /// One emoji that stands for the character (the avatar).
+    #[serde(default)]
+    pub avatar: String,
     // Leader-only fields.
     pub leadership_style: String,
     #[serde(deserialize_with = "string_or_list")]
@@ -248,6 +251,7 @@ impl Team {
                     can_delegate: true,
                     isolated: false,
                     hidden: false,
+                    avatar: (!p.avatar.is_empty()).then(|| p.avatar.clone()),
                 }
             })
             .collect()
@@ -607,6 +611,9 @@ fn toml_text(def: &AgentDef, team_id: &str) -> String {
         "{HEADER} team={team_id} — edit freely; `/team off` or loading another team removes files with this header.\n"
     ));
     out.push_str(&format!("name = {}\n", toml_string(&def.name)));
+    if let Some(a) = &def.avatar {
+        out.push_str(&format!("avatar = {}\n", toml_string(a)));
+    }
     out.push_str(&format!(
         "model = \"{}\"\n",
         def.model.as_deref().unwrap_or(TEAM_MODEL)

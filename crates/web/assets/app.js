@@ -52,7 +52,7 @@
     const t = state.team;
     if (!t) { el.teamInfo.classList.add("hidden"); el.teamInfo.textContent = ""; return; }
     el.teamInfo.classList.remove("hidden");
-    el.teamInfo.innerHTML = `<b>${escapeHtml(t.title)}</b> · team ${escapeHtml(t.id)} · ${t.members} agents led by ${escapeHtml(t.leader)}${t.leader_alias ? ` (“${escapeHtml(t.leader_alias)}”)` : ""} — ${escapeHtml(t.mission)}`;
+    el.teamInfo.innerHTML = `<b>${escapeHtml(t.title)}</b> · team ${escapeHtml(t.id)} · ${Array.isArray(t.members) ? t.members.length + 1 : t.members} agents led by ${escapeHtml(t.leader_alias || t.leader)}${t.leader_alias && t.leader !== t.leader_alias ? ` (${escapeHtml(t.leader)})` : ""} — ${escapeHtml(t.mission)}`;
     el.teamInfo.title = [t.kind && `${t.kind}${t.years ? `, ${t.years}` : ""}`, t.creators, t.setting, "", "How the team works: " + t.dynamics].filter(Boolean).join("\n");
   }
 
@@ -66,7 +66,7 @@
     const btn = (label, cls, onclick) => { const x = document.createElement("button"); x.className = cls; x.textContent = label; x.onclick = onclick; return x; };
     const text = (t, cls) => { const d = document.createElement("div"); d.className = cls || "muted"; d.textContent = t; return d; };
     const spacer = () => { const s = document.createElement("span"); s.className = "spacer"; return s; };
-    const chip = (display, role, leader) => { const c = document.createElement("span"); c.className = "chip" + (leader ? " leader" : ""); c.innerHTML = `<b>${escapeHtml(display)}</b><br><span class="role">${escapeHtml(role)}</span>`; return c; };
+    const chip = (display, role, leader, avatar, fullName) => { const c = document.createElement("span"); c.className = "chip" + (leader ? " leader" : ""); c.innerHTML = `<b>${escapeHtml(display)}</b><br><span class="role">${escapeHtml(role)}</span>`; c.prepend(avatarEl({ name: fullName || display, avatar }, 22)); return c; };
     const spinner = (t) => { const d = document.createElement("div"); d.innerHTML = `<span class="spinner"></span>${escapeHtml(t)}`; return d; };
     const input = (id, placeholder) => { const i = document.createElement("input"); i.type = "text"; i.id = id; i.placeholder = placeholder; i.autocomplete = "off"; return i; };
     const cancel = btn("Cancel", "secondary", () => api("/api/wizard/cancel", {}).catch(() => {}));
@@ -87,8 +87,8 @@
         ${p.setting ? `<div>${escapeHtml(p.setting)}</div>` : ""}
         ${p.mission ? `<div><b>Mission:</b> ${escapeHtml(p.mission)}</div>` : ""}`;
       const people = document.createElement("div"); people.className = "people";
-      people.appendChild(chip(p.leader?.alias || p.leader?.name || "?", p.leader?.role || "leader", true));
-      for (const m of p.members || []) people.appendChild(chip(m.alias || m.name, m.role || "", false));
+      people.appendChild(chip(p.leader?.alias || p.leader?.name || "?", p.leader?.role || "leader", true, p.leader?.avatar, p.leader?.name || p.leader?.alias || "?"));
+      for (const m of p.members || []) people.appendChild(chip(m.alias || m.name, m.role || "", false, m.avatar, m.name));
       card.appendChild(people);
       const hint = input("wizard-hint2", "Not it? Say what you meant (year, medium, creator…)");
       const yes = btn("Yes, this is it — research the members", "primary", () => api("/api/wizard/confirm", {}).catch((e) => toast(e.message)));
@@ -160,6 +160,7 @@
         li.append(Object.assign(document.createElement("span"), { className: "name" }),
                   Object.assign(document.createElement("span"), { className: "badge" }),
                   Object.assign(document.createElement("span"), { className: "meta" }));
+      li.prepend(avatarEl(a, 26));
         li.onclick = () => select(a.name);
       }
       byName.delete(a.name); // seen: not stale
@@ -184,6 +185,9 @@
     if (!a) { el.name.textContent = "—"; el.prompt.textContent = ""; return; }
     if (el.name.textContent !== a.name) el.name.textContent = a.name;
     el.name.classList.toggle("working", !!a.running);
+    if (!el.avatarSlot) { el.avatarSlot = document.createElement("span"); el.avatarSlot.id = "chat-avatar"; el.name.parentNode.insertBefore(el.avatarSlot, el.name); }
+    const cur = el.avatarSlot.firstChild;
+    if (!cur || cur.dataset.name !== a.name) { el.avatarSlot.replaceChildren(avatarEl(a, 40)); el.avatarSlot.firstChild.dataset.name = a.name; }
     const stateText = a.running ? "⟳ running" : a.started ? "idle" : "not started";
     if (el.state.textContent !== stateText) el.state.textContent = stateText;
     const stateCls = a.running ? "running" : "muted";
@@ -289,6 +293,8 @@
         d.textContent = b.text; break;
       case "assistant": {
         const m = document.createElement("div"); m.className = "md"; m.innerHTML = md(b.text);
+        const cur = state.agents.find((x) => x.name === state.selected);
+        if (cur) d.appendChild(avatarEl(cur, 28));
         d.appendChild(m); if (b.streaming) d.classList.add("streaming"); break;
       }
       case "thinking": {
@@ -321,6 +327,29 @@
 
   function firstLine(s) { return (s.split("\n").find((l) => l.trim()) || "").slice(0, 400); }
   function fmtDuration(ms) { return ms < 1000 ? `${ms} ms` : ms < 60000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60000)}m ${String(Math.floor(ms % 60000 / 1000)).padStart(2, "0")}s`; }
+  /** 128×128 avatar as an SVG data URI: the agent's emoji (or initials) on a
+   *  colour pair derived from its name, so it is stable and needs no network. */
+  function avatarUri(name, emoji) {
+    let h = 0; for (const c of name) h = (h * 31 + c.codePointAt(0)) >>> 0;
+    const hue = h % 360, hue2 = (hue + 40) % 360;
+    const bg1 = `hsl(${hue} 42% 28%)`, bg2 = `hsl(${hue2} 48% 16%)`;
+    const text = emoji && emoji.trim() ? `<text x="64" y="66" font-size="70" text-anchor="middle" dominant-baseline="central">${emoji}</text>`
+      : `<text x="64" y="68" font-size="44" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#fff" font-family="-apple-system,Segoe UI,Roboto,sans-serif">${escapeHtml(initials(name))}</text>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><defs><radialGradient id="g" cx="30%" cy="25%"><stop offset="0" stop-color="${bg1}"/><stop offset="1" stop-color="${bg2}"/></radialGradient></defs><rect width="128" height="128" fill="url(#g)"/>${text}</svg>`;
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+  function initials(name) {
+    const parts = name.replace(/^[-_]+|[-_]+$/g, "").split(/[-_\s]+/).filter(Boolean);
+    return (parts.length >= 2 ? parts[0][0] + parts[1][0] : (parts[0] || "?").slice(0, 2)).toUpperCase();
+  }
+  function avatarEl(a, size) {
+    const img = document.createElement("img");
+    img.className = "avatar"; img.width = size; img.height = size;
+    img.src = avatarUri(a.name, a.avatar); img.alt = "";
+    img.style.width = size + "px"; img.style.height = size + "px";
+    return img;
+  }
+
   function shortModel(m) { if (!m) return "default"; const n = m.split("/").pop(); return n.length > 22 ? n.slice(0, 21) + "…" : n; }
   function compact(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e4 ? Math.round(n / 1e3) + "k" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n); }
 
@@ -387,14 +416,15 @@
     src.textContent = [t.kind, t.years].filter(Boolean).join(" · ") + (t.creators ? ` — ${t.creators}` : "");
     const mission = document.createElement("p"); mission.className = "mission"; mission.textContent = t.mission || t.setting;
     const people = document.createElement("div"); people.className = "people";
-    const chip = (display, realName, role, archetype, isLeader) => {
+    const chip = (display, realName, role, archetype, isLeader, avatar) => {
       const c = document.createElement("span"); c.className = "chip" + (isLeader ? " leader" : "");
       c.innerHTML = `<b>${escapeHtml(display)}</b>${realName && realName !== display ? ` <span class="muted">${escapeHtml(realName)}</span>` : ""}<br><span class="role">${escapeHtml(role)}</span>`;
+      if (avatar) c.prepend(avatarEl({ name: realName || display, avatar }, 22));
       c.title = archetype || "";
       return c;
     };
-    people.appendChild(chip(t.leader_alias || t.leader, t.leader_alias ? t.leader : "", "leader", "", true));
-    for (const m of t.members) people.appendChild(chip(m.alias || m.name, m.alias ? m.name : "", m.role, m.archetype, false));
+    people.appendChild(chip(t.leader_alias || t.leader, t.leader_alias ? t.leader : "", "leader", "", true, t.leader_avatar));
+    for (const m of t.members) people.appendChild(chip(m.alias || m.name, m.alias ? m.name : "", m.role, m.archetype, false, m.avatar));
     const more = document.createElement("details");
     more.innerHTML = `<summary>About the team</summary>
       ${t.setting ? `<p><b>Setting.</b> ${escapeHtml(t.setting)}</p>` : ""}

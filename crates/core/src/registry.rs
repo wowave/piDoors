@@ -56,6 +56,8 @@ pub struct AgentStatus {
     pub can_delegate: bool,
     /// Not shown in agent lists (pidors-internal agents).
     pub hidden: bool,
+    /// Avatar emoji.
+    pub avatar: Option<String>,
 }
 
 /// One agent and its process.
@@ -82,6 +84,7 @@ impl Agent {
             unread: false,
             can_delegate: la.def.can_delegate,
             hidden: la.def.hidden,
+            avatar: la.def.avatar.clone(),
         };
         Self {
             def: la.def,

@@ -47,6 +47,7 @@ teams:
       debate.
     leader:
       name: "Dr. Gregory House"
+      avatar: "🩼"
       alias: "House"
       role: "Head of Diagnostic Medicine"
       archetype: "Brilliant misanthrope; the insolent genius"
@@ -87,6 +88,7 @@ teams:
       dynamic_with_leader: n/a
     members:
       - name: "Dr. Eric Foreman"
+        avatar: "🧠"
         role: "Diagnostic fellow (neurologist)"
         archetype: "Ambitious second-in-command; the one who fears becoming the boss"
         expertise:
@@ -113,6 +115,7 @@ teams:
           - "Ambition occasionally overrides ethics"
           - "Insecure about his origins"
       - name: "Dr. Allison Cameron"
+        avatar: "🩺"
         role: "Diagnostic fellow (immunologist)"
         archetype: "The conscience of the team"
         expertise:
@@ -138,6 +141,7 @@ teams:
           - "Idealism blinds her to patient lies"
           - "Takes cases personally"
       - name: "Dr. Robert Chase"
+        avatar: "🏄"
         role: "Diagnostic fellow (intensivist)"
         archetype: "The loyal enabler; opportunist with a spine"
         expertise:
@@ -165,9 +169,11 @@ teams:
           - "Capable of moral corners nobody expects"
     extended_network:
       - name: "Dr. James Wilson"
+        avatar: "🎸"
         role: "Head of Oncology"
         profile: "House's only real friend; enabler, confessor and ethical mirror. Warm, endlessly patient, sneakily manipulative himself."
       - name: "Dr. Lisa Cuddy"
+        avatar: "💼"
         role: "Dean of Medicine"
         profile: "House's boss and friction source. Protects the department from him and him from the department."
       - name: "Later fellows (seasons 4+)"
@@ -202,6 +208,7 @@ teams:
       positions, talent wars — while staying one step ahead of prosecutors.
     leader:
       name: "Robert 'Bobby' Axelrod"
+      avatar: "📈"
       alias: "Axe"
       role: "Founder and CEO of Axe Capital"
       archetype: "Self-made alpha shark; the king who came from nothing"
@@ -237,6 +244,7 @@ teams:
       dynamic_with_leader: n/a
     members:
       - name: "Mike 'Wags' Wagner"
+        avatar: "🕴️"
         alias: "Wags"
         role: "COO of Axe Capital"
         archetype: "The debauched right hand; loyal to the bone"
@@ -264,6 +272,7 @@ teams:
           - "Excess threatens his judgment"
           - "Defines himself entirely through Axe"
       - name: "Wendy Rhoades"
+        avatar: "🛋️"
         role: "In-house psychiatrist and performance coach"
         archetype: "The confessor and conscience; power behind the throne"
         expertise:
@@ -290,6 +299,7 @@ teams:
           - "Blurs therapist/manipulator line"
           - "Conflicted loyalties between Axe and the law"
       - name: "Taylor Mason"
+        avatar: "🧮"
         role: "Analyst, later CIO (founder of Taylor Mason Capital)"
         archetype: "The prodigy who outgrows the teacher"
         expertise:
@@ -316,6 +326,7 @@ teams:
           - "Struggles with empathy and office warmth"
           - "Idealism erodes the more they win"
       - name: "'Dollar' Bill Stearn"
+        avatar: "💵"
         role: "Portfolio manager"
         archetype: "The attack dog; loudest man on the desk"
         expertise:
@@ -341,6 +352,7 @@ teams:
           - "Recklessness constantly creates legal exposure"
           - "Personal life is a time bomb"
       - name: "Dudley 'Mafee' Ann"
+        avatar: "🎧"
         alias: "Mafee"
         role: "Senior trader"
         archetype: "The warm-hearted warrior monk of the desk"
@@ -394,6 +406,7 @@ teams:
       while everyone processes grief for the previous owner, Mikey.
     leader:
       name: "Carmen 'Carmy' Berzatto"
+      avatar: "👨‍🍳"
       alias: "Carmy"
       role: "Chef and owner (ex-fine dining: Noma, Ever, The French Laundry)"
       archetype: "Wounded perfectionist genius"
@@ -429,6 +442,7 @@ teams:
       dynamic_with_leader: n/a
     members:
       - name: "Sydney Adamu"
+        avatar: "🧑‍🍳"
         alias: "Syd"
         role: "Sous chef, later chef de cuisine and partner"
         archetype: "The talented heir; the leader the team deserves"
@@ -456,6 +470,7 @@ teams:
           - "Absorbs the whole restaurant's stress"
           - "Undervalues herself in negotiations"
       - name: "Richard 'Richie' Jerimovich"
+        avatar: "📢"
         alias: "Cousin"
         role: "Front of house; later maître d'hôtel"
         archetype: "The loudmouth with the hidden heart of gold"
@@ -482,6 +497,7 @@ teams:
           - "Self-sabotage when he feels like a fraud"
           - "Fights before he thinks"
       - name: "Marcus Brooks"
+        avatar: "🍰"
         role: "Pastry chef (was the sandwich-shop bread baker)"
         archetype: "The quiet craftsman"
         expertise:
@@ -506,6 +522,7 @@ teams:
           - "Perfectionism turns to paralysis"
           - "Grief threatens his focus"
       - name: "Tina Marrero"
+        avatar: "🌮"
         role: "Line cook, later sous chef (culinary school via Syd)"
         archetype: "The veteran who chooses to grow"
         expertise:
@@ -531,6 +548,7 @@ teams:
           - "Impostor syndrome in the new world"
           - "Fiercely protective to a fault"
       - name: "Natalie 'Sugar' Berzatto"
+        avatar: "🧁"
         role: "Business manager (ex-bank professional)"
         archetype: "The adult in the family"
         expertise:
@@ -557,6 +575,7 @@ teams:
           - "One panic attack away from collapse"
     extended_network:
       - name: "Neil 'Fak' Fak"
+        avatar: "🔧"
         role: "Handyman / fixer / chaos gremlin"
         profile: "Comic relief with a wrench; loyal to the Berzattos since childhood."
       - name: "Ebraheim"
@@ -595,6 +614,7 @@ teams:
       coming.
     leader:
       name: "Nathan Ford"
+      avatar: "🎩"
       alias: "Nate"
       role: "Mastermind; ex-insurance investigator"
       archetype: "The honest man leading thieves; drunk chessmaster"
@@ -627,6 +647,7 @@ teams:
       dynamic_with_leader: n/a
     members:
       - name: "Sophie Devereaux"
+        avatar: "🎭"
         role: "Grifter; second-in-command"
         archetype: "The actress who can only act when it's a con"
         expertise:
@@ -653,6 +674,7 @@ teams:
           - "Identity fog: performed so many selves the real one blurs"
           - "Jealousy when Nate's obsessed with a mark's takedown"
       - name: "Eliot Spencer"
+        avatar: "💪"
         role: "Hitter (retrieval specialist)"
         archetype: "The dangerous pacifist-by-comparison; hidden depths"
         expertise:
@@ -680,6 +702,7 @@ teams:
           - "Past employers keep surfacing"
           - "Allergy to talking about feelings"
       - name: "Parker"
+        avatar: "💎"
         role: "Thief"
         archetype: "The feral genius of burglary; socially alien"
         expertise:
@@ -706,6 +729,7 @@ teams:
           - "Social cues as a foreign language"
           - "Reckless self-endangerment"
       - name: "Alec Hardison"
+        avatar: "💻"
         role: "Hacker and gadgeteer"
         archetype: "The gleeful geek; glue of the crew"
         expertise:
@@ -760,6 +784,7 @@ teams:
       share a counting room — and walk out clean, with style.
     leader:
       name: "Daniel Ocean"
+      avatar: "🎲"
       alias: "Danny"
       role: "Mastermind, fresh out of prison"
       archetype: "The gentleman thief; charming chess player"
@@ -789,6 +814,7 @@ teams:
       dynamic_with_leader: n/a
     members:
       - name: "Robert 'Rusty' Ryan"
+        avatar: "🥤"
         role: "Right hand; logistics heart of the operation"
         archetype: "The deadpan partner"
         expertise:
@@ -812,6 +838,7 @@ teams:
         weaknesses:
           - "Girlfriend trouble follows him (Europol, notably)"
       - name: "Linus Caldwell"
+        avatar: "👐"
         role: "Pickpocket; the new kid"
         archetype: "Legacy apprentice desperate for respect"
         expertise:
@@ -836,6 +863,7 @@ teams:
         weaknesses:
           - "Approval-seeking gets played against him (the Matsui prank)"
       - name: "Basher Tarr"
+        avatar: "💥"
         role: "Demolitions and power infrastructure"
         archetype: "The cockney artist of controlled destruction"
         expertise:
@@ -859,6 +887,7 @@ teams:
         weaknesses:
           - "His flair attracts exactly the wrong kind of attention"
       - name: "The Amazing Yen"
+        avatar: "🤸"
         role: "Grease man — the first human inside the vault"
         archetype: "The silent acrobat"
         expertise:
@@ -881,6 +910,7 @@ teams:
         weaknesses:
           - "Splints/breaks fingers for a living, literally"
       - name: "Livingston Dell"
+        avatar: "📡"
         role: "Surveillance and electronics specialist"
         archetype: "The neurotic tech monk"
         expertise:
@@ -902,6 +932,7 @@ teams:
         weaknesses:
           - "Social fragility; fold under interrogation (or auditions)"
       - name: "Saul Bloom"
+        avatar: "🚬"
         role: "Veteran con man, lured out of retirement"
         archetype: "The old pro with the ulcer"
         expertise:
@@ -925,6 +956,7 @@ teams:
         weaknesses:
           - "Health; zero patience for post-retirement nonsense"
       - name: "Frank Catton"
+        avatar: "🃏"
         role: "Inside man — casino card dealer"
         archetype: "The insider with style"
         expertise:
@@ -948,6 +980,7 @@ teams:
         weaknesses:
           - "Blacklisted reputation preceding him"
       - name: "Virgil Malloy"
+        avatar: "🔧"
         role: "Wheel man / mechanic (twin #1)"
         archetype: "Half of the bickering chorus"
         expertise:
@@ -965,6 +998,7 @@ teams:
         dynamic_with_leader: "Reliable chaos; parked where Danny needs it."
         weaknesses: "Arguing at the worst possible moments"
       - name: "Turk Malloy"
+        avatar: "🚗"
         role: "Wheel man / mechanic (twin #2)"
         archetype: "The other half of the bickering chorus"
         expertise:
@@ -981,6 +1015,7 @@ teams:
         dynamic_with_leader: "Same as Virgil: reliable chaos on wheels."
         weaknesses: "Arguing at the worst possible moments, vol. 2"
       - name: "Reuben Tishkoff"
+        avatar: "💰"
         role: "Financial backer; ex-casino owner"
         archetype: "The bankroll with a grudge"
         expertise:
@@ -1031,6 +1066,7 @@ teams:
       manufacturing it, winning public opinion while doing it.
     leader:
       name: "Sergio Marquina"
+      avatar: "📋"
       alias: "The Professor"
       role: "Architect of the heist; outside commander"
       archetype: "The über-planner in a cardigan"
@@ -1062,6 +1098,7 @@ teams:
       dynamic_with_leader: n/a
     members:
       - name: "Andrés de Fonollosa"
+        avatar: "🎻"
         alias: "Berlin"
         role: "On-field commander inside the Mint"
         archetype: "The elegant, unhinged field general"
@@ -1089,6 +1126,7 @@ teams:
           - "Megalomania endangers the no-kill rule"
           - "Terminal pride"
       - name: "Silene Oliveira"
+        avatar: "💥"
         alias: "Tokyo"
         role: "Narrator; assault element"
         archetype: "The beautiful wrecking ball"
@@ -1115,6 +1153,7 @@ teams:
           - "Impulsiveness breaks plans (and hearts)"
           - "Survivor's guilt masked as bravado"
       - name: "Ágata Jiménez"
+        avatar: "🖨️"
         alias: "Nairobi"
         role: "Quality control — the money printing operation"
         archetype: "The heart and hype-woman of the crew"
@@ -1142,6 +1181,7 @@ teams:
           - "Shows of heart expose her to ambush"
           - "Underestimates personal danger"
       - name: "Daniel Ramos"
+        avatar: "⛏️"
         alias: "Denver"
         role: "Muscle, hostage management"
         archetype: "The good-hearted brawler"
@@ -1168,6 +1208,7 @@ teams:
           - "Trusts feelings over instructions"
           - "Rage when loved ones are threatened"
       - name: "Agustín Ramos"
+        avatar: "⛏️"
         alias: "Moscow"
         role: "Tunnel digger; crew's father figure"
         archetype: "The old miner with one last job"
@@ -1189,6 +1230,7 @@ teams:
         weaknesses:
           - "Aging body in a young man's job"
       - name: "Mirko Dragić"
+        avatar: "🛡️"
         alias: "Helsinki"
         role: "Heavy support; ex-Serbian soldier"
         archetype: "Gentle giant of war"
@@ -1211,6 +1253,7 @@ teams:
         weaknesses:
           - "Trauma-triggered freezes"
       - name: "Aníbal Cortés"
+        avatar: "💻"
         alias: "Rio"
         role: "Systems and communications specialist"
         archetype: "The boy among wolves"
@@ -1236,12 +1279,15 @@ teams:
           - "Love complicates discipline"
     extended_network:
       - name: "Raquel Murillo / Lisbon"
+        avatar: "⚖️"
         role: "Police negotiator turned crew member"
         profile: "The Professor's target-turned-lover-turned-second-commander."
       - name: "Mónica Gaztambide / Stockholm"
+        avatar: "🧸"
         role: "Hostage-turned-robber"
         profile: "Denver's love; loyalty conversion poster child."
       - name: "Palermo"
+        avatar: "🎭"
         role: "Berlin's protégé, strategist of the Bank of Spain heist"
         profile: "Brilliant, insufferable, heartbroken by Berlin."
     team_dynamics: >
@@ -1273,6 +1319,7 @@ teams:
       the Roci crew keeps ending up between superpowers and the truth.
     leader:
       name: "James Holden"
+      avatar: "🌾"
       alias: "Jim / Hoss"
       role: "Captain of the Rocinante"
       archetype: "The incorruptible Boy Scout in a cynical system"
@@ -1302,6 +1349,7 @@ teams:
       dynamic_with_leader: n/a
     members:
       - name: "Naomi Nagata"
+        avatar: "🔧"
         role: "Executive officer and chief engineer"
         archetype: "The genius with a hidden past; the ship's soul"
         expertise:
@@ -1328,6 +1376,7 @@ teams:
           - "Secrets held too long out of shame"
           - "Underestimates her own symbolic weight"
       - name: "Amos Burton"
+        avatar: "🔩"
         role: "Mechanic"
         archetype: "The kindly monster"
         expertise:
@@ -1354,6 +1403,7 @@ teams:
           - "If the compass breaks, so does he"
           - "Zero self-preservation instinct"
       - name: "Alex Kamal"
+        avatar: "🚀"
         role: "Pilot"
         archetype: "The happy warrior of the void"
         expertise:
@@ -1379,6 +1429,7 @@ teams:
           - "Avoids confrontation until it metastasizes"
           - "High-G heroics (canonically his end)"
       - name: "Roberta 'Bobbie' Draper"
+        avatar: "🛡️"
         role: "Gunner (Martian Marine Corps, retired-ish)"
         archetype: "The knight in powered armor"
         expertise:
@@ -1432,6 +1483,7 @@ teams:
       freedom always: a family of strangers dodging the Alliance.
     leader:
       name: "Malcolm Reynolds"
+      avatar: "🤠"
       alias: "Mal / Captain"
       role: "Captain and owner of Serenity"
       archetype: "The defeated idealist turned cynical smuggler"
@@ -1463,6 +1515,7 @@ teams:
       dynamic_with_leader: n/a
     members:
       - name: "Zoë Alleyne Washburne"
+        avatar: "⚔️"
         role: "First mate"
         archetype: "The professional soldier"
         expertise:
@@ -1488,6 +1541,7 @@ teams:
           - "Grief (Wash) nearly breaks her"
           - "Follows Mal into anything"
       - name: "Hoban 'Wash' Washburne"
+        avatar: "🦖"
         role: "Pilot"
         archetype: "The jester at the stick"
         expertise:
@@ -1509,6 +1563,7 @@ teams:
         weaknesses:
           - "Risk-blindness when showing off"
       - name: "Kaylee Frye"
+        avatar: "🔩"
         role: "Ship's mechanic"
         archetype: "The sunbeam engineer"
         expertise:
@@ -1532,6 +1587,7 @@ teams:
         weaknesses:
           - "Crew's pain hits her like hull breaches"
       - name: "Jayne Cobb"
+        avatar: "🧰"
         role: "Muscle and gun-hand"
         archetype: "The mercenary id"
         expertise:
@@ -1556,6 +1612,7 @@ teams:
           - "Loyalty for sale, technically"
           - "Zero impulse control"
       - name: "Inara Serra"
+        avatar: "🕯️"
         role: "Companion (diplomat-grade courtesan); tenant of the shuttle"
         archetype: "The graceful ambassador"
         expertise:
@@ -1581,6 +1638,7 @@ teams:
           - "Formality as armor"
           - "Mal."
       - name: "Derrial Book"
+        avatar: "📖"
         alias: "Shepherd Book"
         role: "Pastor, passenger"
         archetype: "The shepherd with a classified past"
@@ -1606,6 +1664,7 @@ teams:
         weaknesses:
           - "Past debts (literally) catch up"
       - name: "Dr. Simon Tam"
+        avatar: "🩺"
         role: "Ship's doctor"
         archetype: "The polished fish out of water"
         expertise:
@@ -1630,6 +1689,7 @@ teams:
         weaknesses:
           - "Social tone-deafness outside hospitals"
       - name: "River Tam"
+        avatar: "🌙"
         role: "Crew (psychic prodigy, weaponized by the Academy)"
         archetype: "The broken weapon"
         expertise:
@@ -1683,6 +1743,7 @@ teams:
       Blinders'.
     leader:
       name: "Thomas Shelby"
+      avatar: "🎩"
       alias: "Tommy"
       role: "Leader of the Peaky Blinders; MP; industrialist"
       archetype: "The war-damaged chess king"
@@ -1715,6 +1776,7 @@ teams:
       dynamic_with_leader: n/a
     members:
       - name: "Arthur Shelby Jr."
+        avatar: "🥊"
         role: "Eldest brother; nominal front of the firm"
         archetype: "The volatile warhorse"
         expertise:
@@ -1739,6 +1801,7 @@ teams:
           - "PTSD and addictions steer him"
           - "Sentiment is his trigger"
       - name: "Elizabeth 'Polly' Gray"
+        avatar: "🚬"
         alias: "Aunt Pol"
         role: "Family treasurer and co-ruler"
         archetype: "The matriarch queen"
@@ -1765,6 +1828,7 @@ teams:
           - "Grief exploited by sharper men"
           - "Power struggle pride"
       - name: "Michael Gray"
+        avatar: "💼"
         role: "Polly's son; company lawyer and financial officer"
         archetype: "The prodigal with ambition"
         expertise:
@@ -1789,6 +1853,7 @@ teams:
           - "Ambition outruns judgment"
           - "Addiction"
       - name: "Ada Thorne"
+        avatar: "📰"
         role: "Sister; political conscience of the family"
         archetype: "The communist in a capitalist dynasty"
         expertise:
@@ -1813,6 +1878,7 @@ teams:
         weaknesses:
           - "Idealism meets family loyalty badly"
       - name: "Lizzie Stark"
+        avatar: "✍️"
         role: "Secretary, later Tommy's wife"
         archetype: "The woman who outlasted everyone's judgment"
         expertise:
@@ -1837,12 +1903,15 @@ teams:
           - "Love for a man who compartmentalizes it"
     extended_network:
       - name: "Finn Shelby"
+        avatar: "🚲"
         role: "Youngest brother"
         profile: "Grew up in the empire's shadow; the family's soft spot and weakest link."
       - name: "Johnny Dogs"
+        avatar: "🐴"
         role: "Gypsy fixer"
         profile: "Camps, horses, plots of land, information — loyal to whoever's Shelby."
       - name: "Curly"
+        avatar: "🐎"
         role: "Stable hand"
         profile: "Horse-whispering simple soul the family protects."
     team_dynamics: >
@@ -1877,6 +1946,7 @@ teams:
       impossible.
     leader:
       name: "Kaz Brekker"
+      avatar: "🐦‍⬛"
       alias: "Dirtyhands; Bastard of the Barrel"
       role: "Lieutenant of the Dregs gang; heist mastermind"
       archetype: "The teenage crime genius with trauma gloves"
@@ -1909,6 +1979,7 @@ teams:
       dynamic_with_leader: n/a
     members:
       - name: "Inej Ghafa"
+        avatar: "🧗"
         alias: "The Wraith"
         role: "Spy and infiltrator"
         archetype: "The saint of the shadows"
@@ -1936,6 +2007,7 @@ teams:
           - "Refuses to kill (mostly), which complicates jobs"
           - "Wants a life the Barrel doesn't sell"
       - name: "Jesper Fahey"
+        avatar: "🎯"
         role: "Sharpshooter"
         archetype: "The charming gambler with a secret"
         expertise:
@@ -1962,6 +2034,7 @@ teams:
           - "Cannot walk past a card game"
           - "ADHD-coded impulsivity"
       - name: "Nina Zenik"
+        avatar: "🧁"
         role: "Grisha Heartrender"
         archetype: "The voluptuous war witch with a cause"
         expertise:
@@ -1986,6 +2059,7 @@ teams:
           - "Parem addiction aftermath (book 2)"
           - "Heart vs. mission conflicts"
       - name: "Matthias Helvar"
+        avatar: "❄️"
         role: "Fjerdan expert; ex-drüskelle (witchhunter)"
         archetype: "The unbrainwashed zealot"
         expertise:
@@ -2011,6 +2085,7 @@ teams:
           - "Loyalty split between country and love"
           - "Guilt about his drüskelle past"
       - name: "Wylan Van Eck"
+        avatar: "💥"
         role: "Demolitions expert; insurance hostage"
         archetype: "The gentle-born demolitions prodigy"
         expertise:

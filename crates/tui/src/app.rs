@@ -178,6 +178,7 @@ pub struct AgentRow {
     pub context_window: Option<u64>,
     pub cost_usd: Option<f64>,
     pub can_delegate: bool,
+    pub avatar: Option<String>,
 }
 
 impl AgentRow {
@@ -223,6 +224,7 @@ impl App {
                 context_window: s.context_window,
                 cost_usd: s.cost_usd,
                 can_delegate: s.can_delegate,
+                avatar: s.avatar.clone(),
             })
             .collect();
         let views = rows
@@ -882,6 +884,7 @@ mod tests {
             unread: false,
             can_delegate: false,
             hidden: false,
+            avatar: None,
         }
     }
 

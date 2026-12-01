@@ -44,6 +44,9 @@ pub struct AgentDef {
     /// Not shown in agent lists; used by pidors itself (the team wizard's scout).
     #[serde(default)]
     pub hidden: bool,
+    /// Avatar: an emoji shown next to the agent (teams set one per character).
+    #[serde(default)]
+    pub avatar: Option<String>,
 }
 
 /// Where a definition came from; project scope wins over global.
@@ -80,6 +83,7 @@ pub fn builtin_agents() -> Vec<AgentDef> {
             can_delegate: true,
             isolated: false,
             hidden: false,
+            avatar: Some("🛠️".into()),
         },
         AgentDef {
             name: "reviewer".into(),
@@ -101,6 +105,7 @@ pub fn builtin_agents() -> Vec<AgentDef> {
             can_delegate: false,
             isolated: false,
             hidden: false,
+            avatar: Some("📋".into()),
         },
         AgentDef {
             name: "scout".into(),
@@ -119,6 +124,7 @@ pub fn builtin_agents() -> Vec<AgentDef> {
             can_delegate: false,
             isolated: false,
             hidden: true,
+            avatar: Some("🔍".into()),
         },
     ]
 }
