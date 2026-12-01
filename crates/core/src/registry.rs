@@ -156,7 +156,19 @@ pub fn install_delegate_extension() -> std::io::Result<bool> {
 impl Registry {
     /// The stored photo for `agent`, as a path relative to the teams dir, if any.
     pub fn photo_for(agent: &str) -> Option<String> {
-        crate::avatars::has(agent).then(|| format!("avatars/{agent}.png"))
+        let path = crate::avatars::path_for(agent);
+        if !path.is_file() {
+            return None;
+        }
+        // The file's mtime is the version: a re-crop changes the URL, so the
+        // browser never shows a stale photo.
+        let mtime = std::fs::metadata(&path)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        Some(format!("avatars/{agent}.png?v={mtime}"))
     }
     /// Verify pi, load agent definitions. Does not start any process.
     pub async fn load(project_root: &Path) -> Result<Self> {

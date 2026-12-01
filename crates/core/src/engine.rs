@@ -736,7 +736,7 @@ impl Engine {
     fn record_photo(&mut self, agent: &str) {
         let rel = format!("avatars/{agent}.png");
         if let Some(r) = self.rows.iter_mut().find(|r| r.name == agent) {
-            r.avatar_image = Some(rel.clone());
+            r.avatar_image = Registry::photo_for(agent).or(Some(rel.clone()));
         }
         let Some(team) = self.reg.current_team() else {
             return;
