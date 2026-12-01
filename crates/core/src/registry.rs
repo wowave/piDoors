@@ -58,6 +58,8 @@ pub struct AgentStatus {
     pub hidden: bool,
     /// Avatar emoji.
     pub avatar: Option<String>,
+    /// Photo avatar, when one has been found (`avatars/<agent>.png`).
+    pub avatar_image: Option<String>,
 }
 
 /// One agent and its process.
@@ -85,6 +87,7 @@ impl Agent {
             can_delegate: la.def.can_delegate,
             hidden: la.def.hidden,
             avatar: la.def.avatar.clone(),
+            avatar_image: Registry::photo_for(&la.def.name).or(la.def.avatar_image.clone()),
         };
         Self {
             def: la.def,
@@ -151,6 +154,10 @@ pub fn install_delegate_extension() -> std::io::Result<bool> {
 }
 
 impl Registry {
+    /// The stored photo for `agent`, as a path relative to the teams dir, if any.
+    pub fn photo_for(agent: &str) -> Option<String> {
+        crate::avatars::has(agent).then(|| format!("avatars/{agent}.png"))
+    }
     /// Verify pi, load agent definitions. Does not start any process.
     pub async fn load(project_root: &Path) -> Result<Self> {
         let pi_version = check_pi_version().await?;

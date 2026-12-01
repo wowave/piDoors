@@ -39,6 +39,8 @@
     state.agents = s.agents; state.commands = s.commands; state.helpText = s.help; state.team = s.team;
     if (s.chat) state.chat = s.chat;
     state.wizard = s.wizard;
+    state.avatars = s.avatars;
+    renderAvatarsButton();
     renderTeamInfo(); renderChatTitle();
     el.version.textContent = "pi " + s.pi_version;
     el.helpText.textContent = s.help;
@@ -106,6 +108,17 @@
       step.append(text(w.message, "error"), hint, row(btn("Try again", "primary", () => api("/api/wizard/retry", { hint: hint.value }).catch((e) => toast(e.message))), cancel));
     }
     b.appendChild(step);
+  }
+
+  function renderAvatarsButton() {
+    const b = $("#btn-avatars"); if (!b) return;
+    const j = state.avatars || { stage: "idle" };
+    b.disabled = j.stage === "searching" || j.stage === "downloading";
+    b.textContent = j.stage === "searching" ? "Searching for photos…" : j.stage === "downloading" ? `Downloading ${j.done + 1}/${j.total}…` : "Find real avatars";
+  }
+
+  function setStateApi() {
+    api("/api/state", undefined, "GET").then((s) => { setState(s); refreshTranscript(state.selected, true); }).catch(() => {});
   }
 
   function openWizard() {
@@ -342,11 +355,19 @@
     const parts = name.replace(/^[-_]+|[-_]+$/g, "").split(/[-_\s]+/).filter(Boolean);
     return (parts.length >= 2 ? parts[0][0] + parts[1][0] : (parts[0] || "?").slice(0, 2)).toUpperCase();
   }
+  /** The stored photo when there is one (`/api/avatar/<agent>`), else the emoji SVG. */
   function avatarEl(a, size) {
     const img = document.createElement("img");
     img.className = "avatar"; img.width = size; img.height = size;
-    img.src = avatarUri(a.name, a.avatar); img.alt = "";
+    img.alt = "";
     img.style.width = size + "px"; img.style.height = size + "px";
+    if (a.avatar_image) {
+      img.dataset.photo = "/api/avatar/" + encodeURIComponent(a.name) + "?v=" + encodeURIComponent(a.avatar_image);
+      img.src = img.dataset.photo;
+      img.onerror = () => { img.onerror = null; img.src = avatarUri(a.name, a.avatar); };
+    } else {
+      img.src = avatarUri(a.name, a.avatar);
+    }
     return img;
   }
 
@@ -533,6 +554,12 @@
     es.addEventListener("toast", (e) => toast(JSON.parse(e.data).text));
     es.addEventListener("chat", (e) => { state.chat = JSON.parse(e.data).chat; renderChatTitle(); });
     es.addEventListener("wizard", (e) => { state.wizard = JSON.parse(e.data).step; if (el.wizard.open) renderWizard(); else if (state.wizard.step === "done") { openWizard(); } });
+    es.addEventListener("avatars", (e) => {
+      const j = JSON.parse(e.data).job; state.avatars = j;
+      if (j.stage === "done") { toast(`avatars: found ${j.found} photo${j.found === 1 ? "" : "s"}${j.failed.length ? `, ${j.failed.length} failed` : ""}`); setStateApi(); }
+      else if (j.stage === "failed") toast(`avatars: ${j.message}`);
+      renderAvatarsButton();
+    });
     es.addEventListener("select", async (e) => { const a = JSON.parse(e.data).agent; if (state.agents.some((x) => x.name === a)) await select(a); });
     es.addEventListener("reset", async () => { const s = await fetchState(); if (!s) return; setState(s); state.transcripts.clear(); await refreshTranscript(state.selected, true); });
     es.onerror = () => setTimeout(connect, 1000);
@@ -582,6 +609,7 @@
   $("#help-close").onclick = () => el.help.close();
   $("#btn-teams").onclick = openTeams;
   $("#btn-wizard").onclick = openWizard;
+  $("#btn-avatars").onclick = () => api("/api/avatars/find", {}).catch((e) => toast(e.message));
   $("#wizard-close").onclick = () => { el.wizard.close(); const w = state.wizard; if (w && !["idle", "done", "confirming"].includes(w.step)) api("/api/wizard/cancel", {}).catch(() => {}); };
   $("#teams-close").onclick = () => el.teams.close();
   el.teamFilter.addEventListener("input", () => renderTeamGrid(el.teamFilter.value));

@@ -15,7 +15,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::{
-    AgentEvent, AgentStatus, Error, Registry, Result,
+    AgentEvent, AgentStatus, Error, Registry, Result, avatars,
     chat::{Chat, ChatStore},
     command::{self, Parsed},
     config::MAX_HANDOFF_DEPTH,
@@ -55,6 +55,33 @@ pub enum Push {
     /// The team wizard changed step.
     Wizard {
         step: Box<WizardStep>,
+    },
+    /// The avatar search changed stage.
+    Avatars {
+        job: AvatarsJob,
+    },
+}
+
+/// Finding real photos for a team's characters.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(tag = "stage", rename_all = "snake_case")]
+pub enum AvatarsJob {
+    Idle,
+    Searching {
+        team: String,
+    },
+    Downloading {
+        team: String,
+        done: usize,
+        total: usize,
+    },
+    Done {
+        team: String,
+        found: usize,
+        failed: Vec<String>,
+    },
+    Failed {
+        message: String,
     },
 }
 
@@ -104,6 +131,15 @@ pub struct MemberCard {
     pub avatar: String,
 }
 
+impl AvatarsJob {
+    pub fn busy(&self) -> bool {
+        matches!(
+            self,
+            AvatarsJob::Searching { .. } | AvatarsJob::Downloading { .. }
+        )
+    }
+}
+
 pub struct Engine {
     pub reg: Registry,
     transcripts: HashMap<String, Transcript>,
@@ -115,6 +151,8 @@ pub struct Engine {
     chat: Option<Chat>,
     /// The team wizard (see [`crate::wizard`]).
     wizard: WizardStep,
+    /// Real-avatar search (see [`crate::avatars`]).
+    avatars: AvatarsJob,
 }
 
 impl Engine {
@@ -151,6 +189,7 @@ impl Engine {
             chats,
             chat: None,
             wizard: WizardStep::Idle,
+            avatars: AvatarsJob::Idle,
         };
         let newest = e
             .chats
@@ -400,7 +439,11 @@ impl Engine {
                     );
                 }
                 if agent == "scout" {
-                    self.wizard_on_settled(&reply).await;
+                    if matches!(self.avatars, AvatarsJob::Searching { .. }) {
+                        self.avatars_on_settled(&reply).await;
+                    } else {
+                        self.wizard_on_settled(&reply).await;
+                    }
                 }
                 if let Some(outcome) = self.reg.settle(&agent, &reply).await {
                     match outcome {
@@ -578,6 +621,7 @@ impl Engine {
                     old.cost_usd = r.cost_usd.or(old.cost_usd);
                     old.can_delegate = r.can_delegate;
                     old.avatar = r.avatar.clone().or(old.avatar.take());
+                    old.avatar_image = r.avatar_image.clone().or(old.avatar_image.take());
                 }
                 None => self.rows.push(r.clone()),
             }
@@ -592,6 +636,158 @@ impl Engine {
 
     pub fn wizard(&self) -> &WizardStep {
         &self.wizard
+    }
+
+    pub fn avatars(&self) -> &AvatarsJob {
+        &self.avatars
+    }
+
+    /// Agents that have a photo avatar.
+    pub fn agents_with_photo(&self) -> Vec<String> {
+        self.rows
+            .iter()
+            .filter(|r| r.avatar_image.is_some())
+            .map(|r| r.name.clone())
+            .collect()
+    }
+
+    /// Find real portrait photos for every character of a team (the loaded
+    /// one, or `team_id`). The scout searches; pidors downloads and crops.
+    pub async fn avatars_start(&mut self, team_id: Option<String>) -> Result<()> {
+        let id = team_id
+            .or_else(|| self.reg.current_team().map(|t| t.id.clone()))
+            .ok_or_else(|| crate::Error::Teams("no team loaded".into()))?;
+        let teams = TeamsFile::load_all()?;
+        let team = teams
+            .get(&id)
+            .cloned()
+            .ok_or_else(|| crate::Error::Teams(format!("no team named {id}")))?;
+        if self.avatars.busy() {
+            return Err(crate::Error::Teams(
+                "an avatar search is already running".into(),
+            ));
+        }
+        self.reg.ensure_started("scout").await?;
+        self.reg.new_session("scout").await?;
+        self.reg.prompt("scout", &avatars::prompt(&team)).await?;
+        self.avatars = AvatarsJob::Searching { team: id };
+        self.push(Push::Avatars {
+            job: self.avatars.clone(),
+        });
+        Ok(())
+    }
+
+    /// The scout answered an avatar search: download what it found.
+    async fn avatars_on_settled(&mut self, reply: &str) {
+        let AvatarsJob::Searching { team } = self.avatars.clone() else {
+            return;
+        };
+        let pairs = match avatars::parse_urls(reply) {
+            Ok(p) => p,
+            Err(e) => {
+                self.avatars = AvatarsJob::Failed {
+                    message: e.to_string(),
+                };
+                self.push(Push::Avatars {
+                    job: self.avatars.clone(),
+                });
+                return;
+            }
+        };
+        let total = pairs.len();
+        let mut found = 0;
+        let mut failed = Vec::new();
+        for (i, (agent, url)) in pairs.iter().enumerate() {
+            self.avatars = AvatarsJob::Downloading {
+                team: team.clone(),
+                done: i,
+                total,
+            };
+            self.push(Push::Avatars {
+                job: self.avatars.clone(),
+            });
+            let r = tokio::task::spawn_blocking({
+                let (agent, url) = (agent.clone(), url.clone());
+                move || avatars::install(&agent, &url)
+            })
+            .await;
+            match r {
+                Ok(Ok(())) => {
+                    found += 1;
+                    self.record_photo(agent);
+                }
+                Ok(Err(e)) => failed.push(format!("{agent}: {e}")),
+                Err(e) => failed.push(format!("{agent}: {e}")),
+            }
+        }
+        self.avatars = AvatarsJob::Done {
+            team,
+            found,
+            failed,
+        };
+        self.publish();
+        self.push(Push::Avatars {
+            job: self.avatars.clone(),
+        });
+    }
+
+    /// Note in the team file (if it is a user team) that `agent` has a photo,
+    /// so the team travels with its avatars.
+    fn record_photo(&mut self, agent: &str) {
+        let rel = format!("avatars/{agent}.png");
+        if let Some(r) = self.rows.iter_mut().find(|r| r.name == agent) {
+            r.avatar_image = Some(rel.clone());
+        }
+        let Some(team) = self.reg.current_team() else {
+            return;
+        };
+        let path = crate::wizard::user_teams_dir().join(format!("{}.yaml", team.id));
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            return;
+        };
+        let Ok(mut doc) = serde_yaml::from_str::<serde_yaml::Value>(&text) else {
+            return;
+        };
+        let rel = format!("avatars/{agent}.png");
+        let mut changed = false;
+        if let Some(teams) = doc.get_mut("teams").and_then(|t| t.as_sequence_mut()) {
+            for t in teams {
+                let leader_agent = t
+                    .get("leader")
+                    .map(crate::teams::Team::agent_name_person_value)
+                    .unwrap_or_default();
+                for key in ["leader", "members"] {
+                    if key == "members" {
+                        if let Some(ms) = t.get_mut("members").and_then(|m| m.as_sequence_mut()) {
+                            for m in ms {
+                                let name = crate::teams::Team::agent_name_person_value(m);
+                                if name == agent && m.get("avatar_image").is_none()
+                                    && let Some(map) = m.as_mapping_mut() {
+                                        map.insert(
+                                            serde_yaml::Value::String("avatar_image".into()),
+                                            serde_yaml::Value::String(rel.clone()),
+                                        );
+                                        changed = true;
+                                    }
+                            }
+                        }
+                    } else if leader_agent == agent
+                        && t.get("leader")
+                            .and_then(|l| l.get("avatar_image"))
+                            .is_none()
+                        && let Some(map) = t.get_mut("leader").and_then(|l| l.as_mapping_mut()) {
+                            map.insert(
+                                serde_yaml::Value::String("avatar_image".into()),
+                                serde_yaml::Value::String(rel.clone()),
+                            );
+                            changed = true;
+                        }
+                }
+            }
+        }
+        if changed && let Ok(out) = serde_yaml::to_string(&doc) {
+            let _ = std::fs::write(path, out);
+        }
     }
 
     /// Pass 1: identify the team from its name.

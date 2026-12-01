@@ -182,6 +182,8 @@ fn router(state: Arc<Shared>) -> Router {
         .route("/api/wizard/retry", post(api_wizard_retry))
         .route("/api/wizard/cancel", post(api_wizard_cancel))
         .route("/api/wizard/load", post(api_wizard_load))
+        .route("/api/avatars/find", post(api_avatars_find))
+        .route("/api/avatar/{agent}", get(api_avatar))
         .route("/api/command", post(api_command))
         .route("/api/abort/{agent}", post(api_abort))
         .route("/api/select/{agent}", post(api_select))
@@ -222,6 +224,8 @@ async fn api_state(State(st): State<Arc<Shared>>) -> Json<Value> {
         "team": team,
         "chat": e.current_chat(),
         "wizard": e.wizard(),
+        "avatars": e.avatars(),
+        "photos": e.agents_with_photo(),
     }))
 }
 
@@ -333,6 +337,36 @@ async fn api_wizard_load(State(st): State<Arc<Shared>>) -> ApiResult {
     }
 }
 
+async fn api_avatars_find(State(st): State<Arc<Shared>>, Json(body): Json<Value>) -> ApiResult {
+    let team = body.get("team").and_then(Value::as_str).map(String::from);
+    let mut e = st.engine.lock().await;
+    let r = e.avatars_start(team).await;
+    forward(&st, &mut e);
+    r?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// The stored 128×128 photo for an agent, if any.
+async fn api_avatar(State(_st): State<Arc<Shared>>, Path(agent): Path<String>) -> Response {
+    match pidors_core::avatars::load(&agent) {
+        Some(png) => (
+            [
+                (
+                    axum::http::header::CONTENT_TYPE,
+                    HeaderValue::from_static("image/png"),
+                ),
+                (
+                    axum::http::header::CACHE_CONTROL,
+                    HeaderValue::from_static("max-age=3600"),
+                ),
+            ],
+            png,
+        )
+            .into_response(),
+        None => axum::http::StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 /// A line from the input box.
 async fn api_command(State(st): State<Arc<Shared>>, Json(body): Json<Value>) -> ApiResult {
     let agent = body
@@ -388,6 +422,7 @@ async fn api_events(State(st): State<Arc<Shared>>) -> Response {
             Push::Select { .. } => "select",
             Push::Chat { .. } => "chat",
             Push::Wizard { .. } => "wizard",
+            Push::Avatars { .. } => "avatars",
         };
         Ok::<_, std::convert::Infallible>(
             SseEvent::default()

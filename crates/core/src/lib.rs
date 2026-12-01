@@ -5,6 +5,7 @@
 //! crate is UI-agnostic; the TUI, the web GUI and the mac app are all thin
 //! shells over it.
 
+pub mod avatars;
 pub mod chat;
 pub mod command;
 pub mod config;

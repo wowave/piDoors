@@ -131,6 +131,9 @@ pub struct Person {
     /// One emoji that stands for the character (the avatar).
     #[serde(default)]
     pub avatar: String,
+    /// Photo avatar (128×128 PNG under `~/.config/pidors/teams/`), if one was found.
+    #[serde(default)]
+    pub avatar_image: String,
     // Leader-only fields.
     pub leadership_style: String,
     #[serde(deserialize_with = "string_or_list")]
@@ -188,6 +191,26 @@ impl TeamsFile {
 }
 
 impl Team {
+    /// Agent name from a raw YAML person mapping (used when editing team files).
+    pub fn agent_name_person_value(v: &serde_yaml::Value) -> String {
+        let name = v
+            .get("name")
+            .and_then(|n| n.as_str())
+            .unwrap_or("")
+            .to_string();
+        let alias = v
+            .get("alias")
+            .and_then(|a| a.as_str())
+            .unwrap_or("")
+            .to_string();
+        let p = Person {
+            name,
+            alias,
+            ..Default::default()
+        };
+        Self::agent_name(&p)
+    }
+
     /// Agent name for a person: the alias when it is a short simple name
     /// ("Berlin", "Aunt Pol"), otherwise the real name.
     pub fn agent_name(p: &Person) -> String {
@@ -252,6 +275,7 @@ impl Team {
                     isolated: false,
                     hidden: false,
                     avatar: (!p.avatar.is_empty()).then(|| p.avatar.clone()),
+                    avatar_image: (!p.avatar_image.is_empty()).then(|| p.avatar_image.clone()),
                 }
             })
             .collect()
@@ -613,6 +637,9 @@ fn toml_text(def: &AgentDef, team_id: &str) -> String {
     out.push_str(&format!("name = {}\n", toml_string(&def.name)));
     if let Some(a) = &def.avatar {
         out.push_str(&format!("avatar = {}\n", toml_string(a)));
+    }
+    if let Some(a) = &def.avatar_image {
+        out.push_str(&format!("avatar_image = {}\n", toml_string(a)));
     }
     out.push_str(&format!(
         "model = \"{}\"\n",

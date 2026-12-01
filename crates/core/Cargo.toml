@@ -15,3 +15,5 @@ tracing = { workspace = true }
 tokio-stream = { version = "0.1", features = ["net"] }
 serde_yaml = "0.9"
 unicode-width = "0.2"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+ureq = "3"

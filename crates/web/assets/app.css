@@ -22,7 +22,7 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-si
 button.link { background: none; border: 0; color: var(--accent); cursor: pointer; font: inherit; padding: 0; }
 button.link:hover { text-decoration: underline; }
 
-.avatar { border-radius: 50%; display: inline-block; vertical-align: middle; flex: none; object-fit: cover; box-shadow: 0 0 0 1px var(--border); image-rendering: auto; }
+.avatar { border-radius: 50%; display: inline-block; background: var(--bg-alt); vertical-align: middle; flex: none; object-fit: cover; box-shadow: 0 0 0 1px var(--border); image-rendering: auto; }
 #agents li .avatar { grid-row: 1; align-self: center; }
 #chat-avatar { display: inline-flex; margin-right: 8px; vertical-align: middle; }
 .block.assistant { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start; }
@@ -169,6 +169,8 @@ dialog header p { margin: 4px 0 0; }
 @keyframes spin { to { transform: rotate(360deg); } }
 button.secondary { background: none; color: var(--accent); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
 button.secondary:hover { border-color: var(--accent); }
+button:disabled { opacity: .6; cursor: default; }
+.avatar[src^="/api/avatar/"] { box-shadow: 0 0 0 1px var(--border), 0 1px 3px rgba(0,0,0,.35); }
 #team-filter { flex: 1; background: var(--bg-alt); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; color: var(--fg); font: inherit; outline: 0; }
 #team-filter:focus { border-color: var(--accent); }
 #team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }

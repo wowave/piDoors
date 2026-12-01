@@ -885,6 +885,7 @@ mod tests {
             can_delegate: false,
             hidden: false,
             avatar: None,
+            avatar_image: None,
         }
     }
 

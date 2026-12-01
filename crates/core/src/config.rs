@@ -47,6 +47,9 @@ pub struct AgentDef {
     /// Avatar: an emoji shown next to the agent (teams set one per character).
     #[serde(default)]
     pub avatar: Option<String>,
+    /// Avatar photo: a 128×128 PNG, relative to `~/.config/pidors/teams/`.
+    #[serde(default)]
+    pub avatar_image: Option<String>,
 }
 
 /// Where a definition came from; project scope wins over global.
@@ -84,6 +87,7 @@ pub fn builtin_agents() -> Vec<AgentDef> {
             isolated: false,
             hidden: false,
             avatar: Some("🛠️".into()),
+            avatar_image: None,
         },
         AgentDef {
             name: "reviewer".into(),
@@ -106,6 +110,7 @@ pub fn builtin_agents() -> Vec<AgentDef> {
             isolated: false,
             hidden: false,
             avatar: Some("📋".into()),
+            avatar_image: None,
         },
         AgentDef {
             name: "scout".into(),
@@ -125,6 +130,7 @@ pub fn builtin_agents() -> Vec<AgentDef> {
             isolated: false,
             hidden: true,
             avatar: Some("🔍".into()),
+            avatar_image: None,
         },
     ]
 }
