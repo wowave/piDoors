@@ -39,6 +39,12 @@ enum Cmd {
         id: String,
     },
     TeamOff,
+    /// `pidors team avatars [id]`: find real portrait photos for a team.
+    TeamAvatars {
+        id: Option<String>,
+    },
+    /// `pidors team recrop`: re-crop every stored original with the current algorithm.
+    TeamRecrop,
     Gui {
         port: u16,
         open: bool,
@@ -63,6 +69,8 @@ TEAMS:
     pidors team list                   List preset teams (fictional_teams.yaml)
     pidors team load <id>              Write a team's agents into ./.agents/
     pidors team off                    Remove the loaded team's agents
+    pidors team avatars [id]           Find portrait photos for a team's characters (web)
+    pidors team recrop                 Re-crop stored photos with the current algorithm
     pidors --team <id>                 Start the TUI with a team preloaded
 
 OPTIONS:
@@ -102,6 +110,11 @@ fn parse(args: &[String]) -> Result<(PathBuf, Cmd)> {
         [c] if c == "team" => Cmd::TeamList,
         [c, sub] if c == "team" && (sub == "list" || sub == "ls") => Cmd::TeamList,
         [c, sub] if c == "team" && (sub == "off" || sub == "none") => Cmd::TeamOff,
+        [c, sub] if c == "team" && sub == "avatars" => Cmd::TeamAvatars { id: None },
+        [c, sub, id] if c == "team" && sub == "avatars" => Cmd::TeamAvatars {
+            id: Some(id.clone()),
+        },
+        [c, sub] if c == "team" && sub == "recrop" => Cmd::TeamRecrop,
         [c, sub, id] if c == "team" && sub == "load" => Cmd::TeamLoad { id: id.clone() },
         [c, id] if c == "team" => Cmd::TeamLoad { id: id.clone() },
         [c] if c == "gui" => Cmd::Gui { port, open },
@@ -235,6 +248,39 @@ async fn run(cwd: PathBuf, cmd: Cmd) -> Result<()> {
         Cmd::TeamLoad { id } => {
             let names = load_team(&cwd, &id)?;
             println!("loaded team {id}: {}", names.join(", "));
+            Ok(())
+        }
+        Cmd::TeamRecrop => {
+            let (done, failed) = pidors_core::avatars::recrop_all();
+            println!("re-cropped {done} avatars");
+            for f in failed {
+                eprintln!("  {f}");
+            }
+            Ok(())
+        }
+        Cmd::TeamAvatars { id } => {
+            let mut engine = pidors_core::Engine::load(&cwd).await?;
+            engine.avatars_start(id).await?;
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                match engine.avatars() {
+                    pidors_core::engine::AvatarsJob::Done { found, failed, .. } => {
+                        println!("found {found} photos");
+                        for f in failed {
+                            eprintln!("  {f}");
+                        }
+                        break;
+                    }
+                    pidors_core::engine::AvatarsJob::Failed { message } => {
+                        anyhow::bail!("{message}")
+                    }
+                    pidors_core::engine::AvatarsJob::Downloading { done, total, .. } => {
+                        eprint!("\rdownloading {done}/{total}…")
+                    }
+                    _ => eprint!("\rsearching…"),
+                }
+            }
+            engine.shutdown().await;
             Ok(())
         }
         Cmd::TeamOff => {

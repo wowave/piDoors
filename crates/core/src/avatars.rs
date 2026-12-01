@@ -41,14 +41,14 @@ pub fn prompt(team: &Team) -> String {
         .collect();
     format!(
         "Find a portrait image for each of these characters from \"{}\".\n\n\
-         Method: for each person, use web search to find a direct link to a portrait \
-         photo or official promotional headshot — the URL must point straight at an \
-         image file (ending in .jpg, .jpeg, .png or .webp, or served from \
-         upload.wikimedia.org). Prefer Wikimedia Commons / Wikipedia (freely \
-         licensed); otherwise the character's page on a fan wiki (Fandom static \
-         images at static.wikia.nocookie.net are fine). Choose a clear face shot, \
-         not a group photo or logo. Verify each URL by fetching the page it comes \
-         from; do not invent URLs. If you cannot find one for a person, use \"\".\n\n\
+         Method: for each person, use web search to find their Wikipedia or \
+         Wikimedia Commons page (the actor who plays them), and take the direct URL \
+         of the article's lead image — it is served from upload.wikimedia.org (a URL \
+         like https://upload.wikimedia.org/wikipedia/commons/thumb/.../File.jpg/800px-File.jpg \
+         or https://upload.wikimedia.org/wikipedia/en/...jpg). Only upload.wikimedia.org \
+         URLs work: other hosts (Fandom, IMDb, studios) block downloads. Choose the \
+         lead image of the article about the actor. Do not invent URLs; if there is \
+         no such image, use \"\".\n\n\
          People:\n{}\n\n\
          Output exactly one ```json fenced block and nothing after it:\n\
          ```json\n[ {{ \"agent\": \"...\", \"image_url\": \"https://...\" }} ]\n```\n\
@@ -122,16 +122,154 @@ pub fn fetch(url: &str) -> Result<Vec<u8>> {
     Ok(buf)
 }
 
-/// Decode, center-crop to a square and resize to 128×128 PNG.
+/// Where the face probably is: a square in image pixel coordinates.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Face {
+    pub x: u32,
+    pub y: u32,
+    pub side: u32,
+}
+
+/// Locate the face with a skin-tone heuristic: the largest cluster of
+/// skin-coloured pixels in the upper part of the picture, framed with
+/// headroom above so a circle mask keeps the whole head. Falls back to an
+/// upper-centre crop when no skin is found.
+pub fn locate_face(img: &image::DynamicImage) -> Face {
+    let (w, h) = (img.width(), img.height());
+    // Analyse on a small grid.
+    let gw = 48u32;
+    let gh = (gw * h / w).clamp(16, 96);
+    let small = img
+        .resize_exact(gw, gh, image::imageops::FilterType::Triangle)
+        .to_rgb8();
+    let mut skin = vec![false; (gw * gh) as usize];
+    let mut skin_count = 0usize;
+    for y in 0..gh {
+        for x in 0..gw {
+            let [r, g, b] = small.get_pixel(x, y).0;
+            if is_skin(r, g, b) {
+                skin[(y * gw + x) as usize] = true;
+                skin_count += 1;
+            }
+        }
+    }
+    let side_min = (w.min(h) as f32 * 0.3) as u32;
+    if skin_count * 100 < (gw * gh) as usize {
+        // No usable skin: upper-centre crop.
+        let side = w.min(h).max(side_min);
+        return Face {
+            x: w.saturating_sub(side) / 2,
+            y: (h as f32 * 0.05) as u32,
+            side,
+        };
+    }
+    // Largest 4-connected component (union-find on the grid).
+    let n = (gw * gh) as usize;
+    let mut parent: Vec<usize> = (0..n).collect();
+    fn find(p: &mut Vec<usize>, i: usize) -> usize {
+        let mut i = i;
+        while p[i] != i {
+            p[i] = p[p[i]];
+            i = p[i];
+        }
+        i
+    }
+    let idx = |x: u32, y: u32| (y * gw + x) as usize;
+    for y in 0..gh {
+        for x in 0..gw {
+            let i = idx(x, y);
+            if !skin[i] {
+                continue;
+            }
+            if x + 1 < gw && skin[i + 1] {
+                let a = find(&mut parent, i);
+                let b = find(&mut parent, i + 1);
+                if a != b {
+                    parent[a] = b;
+                }
+            }
+            if y + 1 < gh && skin[i + gw as usize] {
+                let a = find(&mut parent, i);
+                let b = find(&mut parent, i + gw as usize);
+                if a != b {
+                    parent[a] = b;
+                }
+            }
+        }
+    }
+    // Score components: size, weighted toward the upper part of the picture.
+    let mut size = vec![0usize; n];
+    let mut sumx = vec![0f32; n];
+    let mut sumy = vec![0f32; n];
+    for y in 0..gh {
+        for x in 0..gw {
+            let i = idx(x, y);
+            if skin[i] {
+                let r = find(&mut parent, i);
+                size[r] += 1;
+                sumx[r] += x as f32;
+                sumy[r] += y as f32;
+            }
+        }
+    }
+    let mut best: Option<(f32, usize)> = None;
+    for r in 0..n {
+        if size[r] == 0 {
+            continue;
+        }
+        let cy = sumy[r] / size[r] as f32;
+        let score = size[r] as f32 * (1.0 - 0.6 * (cy / gh as f32));
+        if best.is_none_or(|(s, _)| score > s) {
+            best = Some((score, r));
+        }
+    }
+    let (_, r) = best.expect("skin_count > 0 implies a component");
+    // Bounding box of the winning component (grid units).
+    let (mut minx, mut maxx, mut miny, mut maxy) = (gw, 0u32, gh, 0u32);
+    for y in 0..gh {
+        for x in 0..gw {
+            let i = idx(x, y);
+            if skin[i] && find(&mut parent, i) == r {
+                minx = minx.min(x);
+                maxx = maxx.max(x);
+                miny = miny.min(y);
+                maxy = maxy.max(y);
+            }
+        }
+    }
+    let sx = w as f32 / gw as f32;
+    let sy = h as f32 / gh as f32;
+    let bw = (maxx - minx + 1) as f32 * sx;
+    let bh = (maxy - miny + 1) as f32 * sy;
+    let cx = (minx as f32 + (maxx - minx + 1) as f32 / 2.0) * sx;
+    let cy = (miny as f32 + (maxy - miny + 1) as f32 / 2.0) * sy;
+    // The skin blob is the face; the head is taller (hair) and we want air around it.
+    let side = (bw.max(bh) * 1.9).max(side_min as f32).min(w.min(h) as f32) as u32;
+    // Face centre sits a little below the square's centre so the hair fits.
+    let x = (cx - side as f32 / 2.0).clamp(0.0, (w - side) as f32) as u32;
+    let y = (cy - side as f32 * 0.58).clamp(0.0, (h - side) as f32) as u32;
+    Face { x, y, side }
+}
+
+/// Skin tone in RGB: roughly 0.3 ≤ r ≥ g ≥ b, warm, not too dark or bright.
+fn is_skin(r: u8, g: u8, b: u8) -> bool {
+    let (r, g, b) = (r as i32, g as i32, b as i32);
+    r > 40
+        && r < 250
+        && r > g
+        && g > b - 8
+        && (r - b) > 10
+        && (r - b) < 110
+        && (r as f32 / g.max(1) as f32) < 2.0
+        && (g as f32 / b.max(1) as f32) < 2.2
+}
+
+/// Decode, crop around the face and resize to 128×128 PNG.
 pub fn make_avatar(bytes: &[u8]) -> Result<Vec<u8>> {
     let img = image::load_from_memory(bytes)
         .map_err(|e| Error::Teams(format!("not a readable image: {e}")))?;
-    let (w, h) = (img.width(), img.height());
-    let side = w.min(h);
-    let (x, y) = ((w - side) / 2, (h - side) / 2);
-    // Bias the crop toward the upper part where faces usually are.
-    let y = if h > w { (y * 2).min(h - side) } else { y };
-    let square = img.crop_imm(x, y, side, side).resize_to_fill(
+    let f = locate_face(&img);
+    let square = img.crop_imm(f.x, f.y, f.side, f.side).resize_to_fill(
         SIZE,
         SIZE,
         image::imageops::FilterType::Lanczos3,
@@ -145,12 +283,53 @@ pub fn make_avatar(bytes: &[u8]) -> Result<Vec<u8>> {
 
 /// Fetch, process and store the avatar for `agent`. Returns false when the
 /// scout gave no URL.
+pub fn raw_dir() -> PathBuf {
+    dir().join("raw")
+}
+
+pub fn raw_path_for(agent: &str) -> PathBuf {
+    raw_dir().join(format!("{agent}.img"))
+}
+
 pub fn install(agent: &str, url: &str) -> Result<()> {
     let bytes = fetch(url)?;
     let png = make_avatar(&bytes)?;
     std::fs::create_dir_all(dir())?;
+    std::fs::create_dir_all(raw_dir())?;
+    std::fs::write(raw_path_for(agent), &bytes)?;
     std::fs::write(path_for(agent), png)?;
     Ok(())
+}
+
+/// Re-crop a stored original (after a cropping improvement, say).
+pub fn recrop(agent: &str) -> Result<()> {
+    let bytes = std::fs::read(raw_path_for(agent))
+        .map_err(|e| Error::Teams(format!("{agent}: no original stored ({e})")))?;
+    let png = make_avatar(&bytes)?;
+    std::fs::write(path_for(agent), png)?;
+    Ok(())
+}
+
+/// Re-crop every stored original. Returns (done, failed).
+pub fn recrop_all() -> (usize, Vec<String>) {
+    let Ok(rd) = std::fs::read_dir(raw_dir()) else {
+        return (0, Vec::new());
+    };
+    let mut done = 0;
+    let mut failed = Vec::new();
+    for e in rd.flatten() {
+        let stem = e
+            .path()
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_string();
+        match recrop(&stem) {
+            Ok(()) => done += 1,
+            Err(err) => failed.push(format!("{stem}: {err}")),
+        }
+    }
+    (done, failed)
 }
 
 /// Serve an avatar file (PNG bytes) for `agent`, if present.
@@ -193,6 +372,47 @@ mod tests {
         let back = image::load_from_memory(&png).unwrap();
         assert_eq!((back.width(), back.height()), (128, 128));
         assert!(png.starts_with(&[0x89, b'P', b'N', b'G']));
+    }
+
+    #[test]
+    fn finds_a_face_in_a_synthetic_portrait() {
+        // 300×400: grey background, a skin-coloured "face" blob at (150,120).
+        let img = image::RgbImage::from_fn(300, 400, |x, y| {
+            let dx = (x as i32 - 150).abs();
+            let dy = (y as i32 - 120).abs();
+            if dx * dx + dy * dy < 40 * 40 {
+                image::Rgb([224, 172, 140])
+            } else {
+                image::Rgb([90, 95, 100])
+            }
+        });
+        let img = image::DynamicImage::ImageRgb8(img);
+        let f = locate_face(&img);
+        assert!(
+            (140..=200).contains(&f.side),
+            "face ~50% of the square: {}",
+            f.side
+        );
+        assert!(
+            (f.x as i32 - (150 - f.side as i32 / 2)).abs() < 25,
+            "x={}",
+            f.x
+        );
+        assert!(f.y < 60, "face sits below the centre: y={}", f.y);
+        // The face centre must be inside the square, in the upper half.
+        let cy = f.y as i32 + (f.side as f32 * 0.58) as i32;
+        assert!((cy - 120).abs() < 30, "cy={cy}");
+    }
+
+    #[test]
+    fn falls_back_without_skin() {
+        let img = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+            200,
+            300,
+            image::Rgb([20, 40, 200]),
+        ));
+        let f = locate_face(&img);
+        assert_eq!((f.side, f.x), (200, 0));
     }
 
     #[test]

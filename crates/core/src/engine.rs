@@ -761,27 +761,30 @@ impl Engine {
                         if let Some(ms) = t.get_mut("members").and_then(|m| m.as_sequence_mut()) {
                             for m in ms {
                                 let name = crate::teams::Team::agent_name_person_value(m);
-                                if name == agent && m.get("avatar_image").is_none()
-                                    && let Some(map) = m.as_mapping_mut() {
-                                        map.insert(
-                                            serde_yaml::Value::String("avatar_image".into()),
-                                            serde_yaml::Value::String(rel.clone()),
-                                        );
-                                        changed = true;
-                                    }
+                                if name == agent
+                                    && m.get("avatar_image").is_none()
+                                    && let Some(map) = m.as_mapping_mut()
+                                {
+                                    map.insert(
+                                        serde_yaml::Value::String("avatar_image".into()),
+                                        serde_yaml::Value::String(rel.clone()),
+                                    );
+                                    changed = true;
+                                }
                             }
                         }
                     } else if leader_agent == agent
                         && t.get("leader")
                             .and_then(|l| l.get("avatar_image"))
                             .is_none()
-                        && let Some(map) = t.get_mut("leader").and_then(|l| l.as_mapping_mut()) {
-                            map.insert(
-                                serde_yaml::Value::String("avatar_image".into()),
-                                serde_yaml::Value::String(rel.clone()),
-                            );
-                            changed = true;
-                        }
+                        && let Some(map) = t.get_mut("leader").and_then(|l| l.as_mapping_mut())
+                    {
+                        map.insert(
+                            serde_yaml::Value::String("avatar_image".into()),
+                            serde_yaml::Value::String(rel.clone()),
+                        );
+                        changed = true;
+                    }
                 }
             }
         }

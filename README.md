@@ -259,11 +259,15 @@ derived from the name; initials when there is none) in the sidebar, the
 chat header, team cards and messages. All bundled teams have one; the
 wizard picks one per character.
 
-**Real photos.** **teams → Find real avatars** (for the loaded team) has
-the scout search for a portrait of every character — preferring freely
-licensed Wikimedia/Wikipedia images, fan wikis as fallback — then pidors
-downloads each, center-crops it to 128×128 and stores it under
-`~/.config/pidors/teams/avatars/<agent>.png`. The photo replaces the emoji
+**Real photos.** **teams → Find real avatars** (for the loaded team; or
+`pidors team avatars [id]`) has the scout find each character's actor on
+Wikipedia/Wikimedia Commons — freely licensed, and the only image host
+that allows downloads (Fandom and studios block them) — then pidors
+downloads each photo, **locates the face** (skin-tone detection, falling
+back to an upper-centre crop), crops a square around it with headroom so
+the circular mask keeps the whole head, and stores it under
+`~/.config/pidors/teams/avatars/<agent>.png` (the original is kept in
+`avatars/raw/`; `pidors team recrop` re-crops them all). The photo replaces the emoji
 everywhere (the emoji stays as fallback); the team file records
 `avatar_image` so the team travels with its photos. Photos of actors are
 best-effort: check them, and rerun or delete a file if one is wrong.
