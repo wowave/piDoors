@@ -357,7 +357,7 @@ async fn api_avatar(State(_st): State<Arc<Shared>>, Path(agent): Path<String>) -
                 ),
                 (
                     axum::http::header::CACHE_CONTROL,
-                    HeaderValue::from_static("max-age=3600"),
+                    HeaderValue::from_static("no-cache"),
                 ),
             ],
             png,

@@ -362,7 +362,8 @@
     img.alt = "";
     img.style.width = size + "px"; img.style.height = size + "px";
     if (a.avatar_image) {
-      img.dataset.photo = "/api/avatar/" + encodeURIComponent(a.name) + "?v=" + encodeURIComponent(a.avatar_image);
+      const v = (a.avatar_image.match(/v=(\d+)/) || [])[1] || Date.now();
+      img.dataset.photo = "/api/avatar/" + encodeURIComponent(a.name) + "?v=" + v;
       img.src = img.dataset.photo;
       img.onerror = () => { img.onerror = null; img.src = avatarUri(a.name, a.avatar); };
     } else {
