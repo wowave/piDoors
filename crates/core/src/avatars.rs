@@ -166,7 +166,7 @@ pub fn locate_face(img: &image::DynamicImage) -> Face {
     // Largest 4-connected component (union-find on the grid).
     let n = (gw * gh) as usize;
     let mut parent: Vec<usize> = (0..n).collect();
-    fn find(p: &mut Vec<usize>, i: usize) -> usize {
+    fn find(p: &mut [usize], i: usize) -> usize {
         let mut i = i;
         while p[i] != i {
             p[i] = p[p[i]];
