@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Drive the pidors TUI in a pseudo-terminal and print what it showed.
+"""Drive the pidoors TUI in a pseudo-terminal and print what it showed.
 
 Answers the terminal queries (cursor position, keyboard enhancement, colours)
 that a real terminal answers, feeds keystrokes on a schedule, then prints the
 last screen with escape sequences stripped.
 
-Usage: tui_smoke.py <cwd> <pidors-binary> "<keystrokes>" <wait-seconds> [more keystrokes]
+Usage: tui_smoke.py <cwd> <pidoors-binary> "<keystrokes>" <wait-seconds> [more keystrokes]
 Keystrokes accept \\r (Enter), \\x1b (Esc), \\x1b[Z (Shift+Tab).
 """
 import os, pty, re, select, sys, time, fcntl, termios, struct

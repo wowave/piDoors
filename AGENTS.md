@@ -1,10 +1,10 @@
-# AGENTS.md — working on pidors
+# AGENTS.md — working on pidoors
 
 Guidance for coding agents (and humans) changing this repository.
 
 ## What this is
 
-pidors orchestrates several `pi --mode rpc` processes (one per agent) and
+pidoors orchestrates several `pi --mode rpc` processes (one per agent) and
 presents them in a TUI: agent list left, chat right. `crates/core` is the
 whole system; every front-end is a thin shell over it.
 
@@ -41,9 +41,9 @@ whole system; every front-end is a thin shell over it.
     Tool-initiated hand-offs (`via_tool`) return the reply as the tool result
     and are never posted back, so they cannot ping-pong.
 11. **The delegate extension is data.** Its source lives in
-    `core/assets/pidors-delegate.ts` and is written to the user's pi dir at
+    `core/assets/pidoors-delegate.ts` and is written to the user's pi dir at
     TUI start; edit the asset, never the installed copy. It must stay inert
-    without `PIDORS_SOCKET` and `PIDORS_CAN_DELEGATE=1`.
+    without `PIDOORS_SOCKET` and `PIDOORS_CAN_DELEGATE=1`.
 12. **Team agents are ordinary agent files.** `core::teams` turns a team into
     `AgentDef`s and writes them to `<project>/.agents/`; nothing about a team
     is special after that. An explicit `tools` allowlist must name `delegate`
@@ -57,7 +57,7 @@ whole system; every front-end is a thin shell over it.
 
 - Unit tests live next to the code (`#[cfg(test)]`).
 - `crates/core/tests/fake_pi.rs` runs a fake pi as a child process (the test
-  binary re-executes itself with `PIDORS_FAKE_PI=1`). Extend the fake's
+  binary re-executes itself with `PIDOORS_FAKE_PI=1`). Extend the fake's
   `match` when you need a new command; never make a test call a real model.
 - The fake writes to fd 1 directly because libtest captures `std::io::stdout`.
 - Real-model runs are manual smoke tests: `cargo run -- send worker "..."`.
@@ -67,7 +67,7 @@ whole system; every front-end is a thin shell over it.
 - Rust 2024 edition, `cargo fmt` before committing, warnings are errors in
   review.
 - Errors: `crate::error::Error` with thiserror; `anyhow` only in the binary.
-- Keep the CLI subcommands in `crates/pidors/src/main.rs` working; the TUI is
+- Keep the CLI subcommands in `crates/pidoors/src/main.rs` working; the TUI is
   added as the default command, not by deleting them.
 
 ## Milestones

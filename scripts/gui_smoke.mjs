@@ -1,5 +1,5 @@
 // Headless smoke test of the web GUI page. Needs jsdom (`npm i jsdom` in a temp
-// dir, run with NODE_PATH pointing there) and a running `pidors gui` on port 7391.
+// dir, run with NODE_PATH pointing there) and a running `pidoors gui` on port 7391.
 // Opens the teams dialog, switches team, prints the sidebar names before/after.
 // Usage: node scripts/gui_smoke.mjs
 import { JSDOM } from "jsdom";

@@ -1,12 +1,12 @@
 [package]
-name = "pidors-web"
-description = "Web GUI for pidors: agent list on the left, chat on the right, over the same core"
+name = "pidoors-web"
+description = "Web GUI for pidoors: agent list on the left, chat on the right, over the same core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-pidors-core = { path = "../core" }
+pidoors-core = { path = "../core" }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

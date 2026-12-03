@@ -1,4 +1,4 @@
-//! Append-only event log at `~/.local/state/pidors/events.jsonl`: hand-offs,
+//! Append-only event log at `~/.local/state/pidoors/events.jsonl`: hand-offs,
 //! process starts and stops, errors. The TUI can later offer a "who did
 //! what" view over it; today it is the record of what happened.
 
@@ -101,7 +101,7 @@ mod tests {
 
     #[test]
     fn appends_json_lines() {
-        let dir = std::env::temp_dir().join(format!("pidors-evlog-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("pidoors-evlog-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let path = dir.join("events.jsonl");
         let log = EventLog::open(&path).unwrap();

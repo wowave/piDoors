@@ -13,7 +13,7 @@ pub type Term = Terminal<CrosstermBackend<std::io::Stderr>>;
 /// Enter raw mode and the alternate screen.
 pub fn enter() -> Result<Term> {
     if !std::io::stdin().is_terminal() || !std::io::stderr().is_terminal() {
-        bail!("pidors needs a terminal on stdin and stderr");
+        bail!("pidoors needs a terminal on stdin and stderr");
     }
     enable_raw_mode().context("enable raw mode")?;
     let mut out = std::io::stderr();

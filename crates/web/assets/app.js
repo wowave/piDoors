@@ -1,4 +1,4 @@
-/* pidors web GUI. Vanilla JS, one SSE stream, markdown via marked. */
+/* pidoors web GUI. Vanilla JS, one SSE stream, markdown via marked. */
 (() => {
   "use strict";
   const $ = (sel) => document.querySelector(sel);
@@ -77,7 +77,7 @@
       const hint = input("wizard-hint", "Optional hint: year, medium, creator…");
       const go = btn("Research", "primary", async () => { try { await api("/api/wizard/start", { name: name.value, hint: hint.value }); } catch (e) { toast(e.message); } });
       name.onkeydown = (e) => { if (e.key === "Enter") go.click(); };
-      step.append(text("Which team? Name it; pidors searches the web to identify it, you confirm, then it researches every member and adds the team to the menu."), name, hint, row(go));
+      step.append(text("Which team? Name it; pidoors searches the web to identify it, you confirm, then it researches every member and adds the team to the menu."), name, hint, row(go));
       setTimeout(() => name.focus(), 50);
     } else if (w.step === "researching") {
       step.append(spinner(`Searching the web for “${w.name}”…`), row(cancel));
@@ -213,7 +213,7 @@
     if (a.cost_usd > 0) usage += ` · $${a.cost_usd.toFixed(3)}`;
     el.usage.textContent = usage;
     el.prompt.textContent = `${a.name} ›`;
-    document.title = `${a.name} · pidors`;
+    document.title = `${a.name} · pidoors`;
   }
 
   function renderCounts() {

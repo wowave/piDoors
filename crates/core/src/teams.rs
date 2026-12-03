@@ -2,7 +2,7 @@
 //! agent definitions ("pre-loading" a project with a team).
 //!
 //! The bundled file is `assets/fictional_teams.yaml`; users add their own
-//! under `~/.config/pidors/teams/*.yaml` with the same schema:
+//! under `~/.config/pidoors/teams/*.yaml` with the same schema:
 //!
 //! ```yaml
 //! teams:
@@ -131,7 +131,7 @@ pub struct Person {
     /// One emoji that stands for the character (the avatar).
     #[serde(default)]
     pub avatar: String,
-    /// Photo avatar (128×128 PNG under `~/.config/pidors/teams/`), if one was found.
+    /// Photo avatar (128×128 PNG under `~/.config/pidoors/teams/`), if one was found.
     #[serde(default)]
     pub avatar_image: String,
     // Leader-only fields.
@@ -153,7 +153,7 @@ impl TeamsFile {
         serde_yaml::from_str(text).map_err(|e| Error::Teams(format!("invalid teams file: {e}")))
     }
 
-    /// Bundled teams plus every `*.yaml`/`*.yml` in `~/.config/pidors/teams`.
+    /// Bundled teams plus every `*.yaml`/`*.yml` in `~/.config/pidoors/teams`.
     pub fn load_all() -> Result<Self> {
         let mut all = Self::parse(BUNDLED_TEAMS)?;
         let dir = crate::config::global_config_dir().join("teams");
@@ -584,7 +584,7 @@ pub fn load_team(project_root: &Path, team: &Team) -> Result<Vec<String>> {
     Ok(defs.into_iter().map(|d| d.name).collect())
 }
 
-/// Remove the agents of a loaded team. Only files pidors wrote (they carry
+/// Remove the agents of a loaded team. Only files pidoors wrote (they carry
 /// its header) are removed, so hand-edited copies survive.
 pub fn unload_team(project_root: &Path, team_id: &str) -> Result<Vec<String>> {
     let dir = agents_dir(project_root);
@@ -615,7 +615,7 @@ pub fn unload_team(project_root: &Path, team_id: &str) -> Result<Vec<String>> {
     Ok(removed)
 }
 
-const HEADER: &str = "# pidors team agent";
+const HEADER: &str = "# pidoors team agent";
 /// Model preset team agents are generated with; edit the file to change it.
 pub const TEAM_MODEL: &str = "zai-coding-cn/glm-5.4";
 
@@ -751,7 +751,7 @@ mod tests {
 
     #[test]
     fn load_and_unload_in_a_project() {
-        let root = std::env::temp_dir().join(format!("pidors-team-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("pidoors-team-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         let f = TeamsFile::parse(BUNDLED_TEAMS).unwrap();

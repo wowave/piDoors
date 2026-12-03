@@ -1,4 +1,4 @@
-//! The web GUI: a thin shell over `pidors_core::engine` served from
+//! The web GUI: a thin shell over `pidoors_core::engine` served from
 //! `127.0.0.1`.
 //!
 //! - one static page (`assets/`) with the agent list on the left and the
@@ -23,7 +23,7 @@ use axum::{
     routing::{get, post},
 };
 use futures_lite::{Stream, StreamExt};
-use pidors_core::{
+use pidoors_core::{
     AgentEvent,
     engine::{Engine, Push},
 };
@@ -76,7 +76,7 @@ pub async fn run(cwd: PathBuf, opts: Options) -> anyhow::Result<()> {
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, opts.port));
     let url = format!("http://{addr}");
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    eprintln!("pidors web GUI at {url}   (Ctrl+C to stop)");
+    eprintln!("pidoors web GUI at {url}   (Ctrl+C to stop)");
     if opts.open {
         let _ = open::that_detached(&url);
     }
@@ -110,7 +110,7 @@ async fn shutdown_signal(st: Arc<Shared>) {
 async fn event_loop(
     st: Arc<Shared>,
     mut rx: broadcast::Receiver<AgentEvent>,
-    mut delegate_rx: Option<mpsc::UnboundedReceiver<pidors_core::delegate_socket::Incoming>>,
+    mut delegate_rx: Option<mpsc::UnboundedReceiver<pidoors_core::delegate_socket::Incoming>>,
 ) {
     loop {
         tokio::select! {
@@ -216,11 +216,11 @@ async fn api_state(State(st): State<Arc<Shared>>) -> Json<Value> {
     let team = e.team_card();
     Json(json!({
         "agents": e.rows(),
-        "commands": pidors_core::command::COMMANDS.iter().map(|(c, d)| json!({"command": c, "help": d})).collect::<Vec<_>>(),
-        "keys": pidors_core::command::KEYS,
-        "help": pidors_core::command::help_text(),
+        "commands": pidoors_core::command::COMMANDS.iter().map(|(c, d)| json!({"command": c, "help": d})).collect::<Vec<_>>(),
+        "keys": pidoors_core::command::KEYS,
+        "help": pidoors_core::command::help_text(),
         "pi_version": e.pi_version(),
-        "max_handoff_depth": pidors_core::config::MAX_HANDOFF_DEPTH,
+        "max_handoff_depth": pidoors_core::config::MAX_HANDOFF_DEPTH,
         "team": team,
         "chat": e.current_chat(),
         "wizard": e.wizard(),
@@ -348,7 +348,7 @@ async fn api_avatars_find(State(st): State<Arc<Shared>>, Json(body): Json<Value>
 
 /// The stored 128×128 photo for an agent, if any.
 async fn api_avatar(State(_st): State<Arc<Shared>>, Path(agent): Path<String>) -> Response {
-    match pidors_core::avatars::load(&agent) {
+    match pidoors_core::avatars::load(&agent) {
         Some(png) => (
             [
                 (

@@ -1,5 +1,5 @@
 // Counts DOM mutations in the sidebar while an agent runs (needs jsdom and a
-// `pidors gui` on :7391). A healthy run shows ~8 mutations (state changes only);
+// `pidoors gui` on :7391). A healthy run shows ~8 mutations (state changes only);
 // hundreds per second mean the list is being rebuilt on every event.
 // Measure what changes in the sidebar while an agent runs, against a live server.
 import { JSDOM } from "jsdom";

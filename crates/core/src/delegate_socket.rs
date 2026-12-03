@@ -1,5 +1,5 @@
 //! The Unix socket agents' `delegate` tool talks to (see
-//! `assets/pidors-delegate.ts`). One JSON object per connection.
+//! `assets/pidoors-delegate.ts`). One JSON object per connection.
 
 use std::path::{Path, PathBuf};
 
@@ -82,7 +82,7 @@ pub struct Incoming {
     pub answer: oneshot::Sender<DelegateReply>,
 }
 
-/// Bind the socket. A stale socket file from a dead pidors is removed.
+/// Bind the socket. A stale socket file from a dead pidoors is removed.
 pub async fn bind(path: &Path) -> std::io::Result<UnixListener> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
@@ -143,12 +143,12 @@ async fn handle(stream: UnixStream, tx: &mpsc::UnboundedSender<Incoming>) -> std
                 })
                 .is_err()
             {
-                DelegateReply::err(String::from("pidors is shutting down"))
+                DelegateReply::err(String::from("pidoors is shutting down"))
             } else {
                 // Wait for the target agent's run; no timeout: reviews can be long.
                 match ans_rx.await {
                     Ok(r) => r,
-                    Err(_) => DelegateReply::err(String::from("pidors dropped the hand-off")),
+                    Err(_) => DelegateReply::err(String::from("pidoors dropped the hand-off")),
                 }
             }
         }
@@ -160,7 +160,7 @@ async fn handle(stream: UnixStream, tx: &mpsc::UnboundedSender<Incoming>) -> std
     Ok(())
 }
 
-/// Socket path for one project. One pidors per project (a second instance
+/// Socket path for one project. One pidoors per project (a second instance
 /// for the same project takes the socket over if the first is dead, and is
 /// refused the delegate tool otherwise); different projects never collide.
 pub fn path_for(project_root: &Path) -> PathBuf {
@@ -175,7 +175,7 @@ pub fn path_for(project_root: &Path) -> PathBuf {
         .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
         .take(24)
         .collect::<String>();
-    crate::config::state_dir().join(format!("pidors-{name}-{:016x}.sock", h.finish()))
+    crate::config::state_dir().join(format!("pidoors-{name}-{:016x}.sock", h.finish()))
 }
 
 /// Default socket path (current directory's project).

@@ -3495,13 +3495,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "pidors"
+name = "pidoors"
 version = "0.3.0"
 dependencies = [
  "anyhow",
- "pidors-core",
- "pidors-tui",
- "pidors-web",
+ "pidoors-core",
+ "pidoors-tui",
+ "pidoors-web",
  "serde_json",
  "tokio",
  "tracing",
@@ -3509,7 +3509,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pidors-core"
+name = "pidoors-core"
 version = "0.3.0"
 dependencies = [
  "image",
@@ -3526,26 +3526,26 @@ dependencies = [
 ]
 
 [[package]]
-name = "pidors-desktop"
+name = "pidoors-desktop"
 version = "0.3.0"
 dependencies = [
  "eframe",
  "egui",
  "egui_commonmark",
  "egui_extras",
- "pidors-core",
+ "pidoors-core",
  "serde_json",
  "tokio",
 ]
 
 [[package]]
-name = "pidors-tui"
+name = "pidoors-tui"
 version = "0.3.0"
 dependencies = [
  "anyhow",
  "crossterm",
  "futures-lite 2.6.1",
- "pidors-core",
+ "pidoors-core",
  "ratatui",
  "serde_json",
  "tokio",
@@ -3555,14 +3555,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "pidors-web"
+name = "pidoors-web"
 version = "0.3.0"
 dependencies = [
  "anyhow",
  "axum",
  "futures-lite 1.13.0",
  "open",
- "pidors-core",
+ "pidoors-core",
  "serde",
  "serde_json",
  "tokio",

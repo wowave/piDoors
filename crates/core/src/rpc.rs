@@ -33,9 +33,9 @@ use crate::error::{Error, Result};
 /// stable within a major; a different major is refused at startup.
 pub const SUPPORTED_PI_MAJOR: u32 = 1;
 
-/// The pi binary to launch, overridable with `PIDORS_PI`.
+/// The pi binary to launch, overridable with `PIDOORS_PI`.
 pub fn pi_binary() -> String {
-    std::env::var("PIDORS_PI").unwrap_or_else(|_| "pi".into())
+    std::env::var("PIDOORS_PI").unwrap_or_else(|_| "pi".into())
 }
 
 /// Run `pi --version` and check the major version. Returns the full version string.

@@ -61,7 +61,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("/agents", "/agents            where agent definitions live"),
     ("/reload", "/reload            re-read agent files"),
     ("/help", "/help              show keys and commands"),
-    ("/quit", "/quit              stop the pidors server"),
+    ("/quit", "/quit              stop the pidoors server"),
 ];
 
 pub const KEYS: &[(&str, &str)] = &[

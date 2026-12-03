@@ -3,7 +3,7 @@
 use ratatui::text::Line;
 use unicode_width::UnicodeWidthStr;
 
-use pidors_core::transcript::{Block, truncate, wrap};
+use pidoors_core::transcript::{Block, truncate, wrap};
 
 use crate::theme::Theme;
 

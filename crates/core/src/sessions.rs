@@ -1,6 +1,6 @@
 //! Where pi session files live and how to pick the right one.
 //!
-//! Every agent has its own directory under `~/.local/share/pidors/sessions/
+//! Every agent has its own directory under `~/.local/share/pidoors/sessions/
 //! <agent>/`. A session belongs to the project whose working directory is
 //! recorded in its header line, so the same agent can have separate histories
 //! in different projects.

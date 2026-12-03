@@ -1,7 +1,7 @@
 //! Chats: a named conversation for a project, one pi session per agent,
 //! created together and tied to the team that was loaded.
 //!
-//! Manifests live in `~/.local/share/pidors/chats/<project-key>/<id>.json`.
+//! Manifests live in `~/.local/share/pidoors/chats/<project-key>/<id>.json`.
 //! The registry starts agents with the session recorded for them in the
 //! active chat (and fresh if the chat has none for that agent yet), so
 //! switching chats switches every agent at once.
@@ -163,7 +163,7 @@ mod tests {
     use super::*;
 
     fn tmp() -> PathBuf {
-        let d = std::env::temp_dir().join(format!("pidors-chat-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("pidoors-chat-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
@@ -197,10 +197,10 @@ mod tests {
 
     #[test]
     fn project_key_is_stable_and_safe() {
-        let k1 = project_key(Path::new("/tmp/pidors-smoke"));
-        let k2 = project_key(Path::new("/tmp/pidors-smoke"));
+        let k1 = project_key(Path::new("/tmp/pidoors-smoke"));
+        let k2 = project_key(Path::new("/tmp/pidoors-smoke"));
         assert_eq!(k1, k2);
         assert!(k1.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
-        assert!(k1.starts_with("pidors-smoke-"));
+        assert!(k1.starts_with("pidoors-smoke-"));
     }
 }

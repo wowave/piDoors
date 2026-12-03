@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use pidors_core::{
+use pidoors_core::{
     AgentEvent,
     transcript::{Block, Level, Transcript},
 };
@@ -49,7 +49,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ),
     ("/reload", "/reload            re-read agent files"),
     ("/help", "/help              toggle this help"),
-    ("/quit", "/quit              leave pidors"),
+    ("/quit", "/quit              leave pidoors"),
 ];
 
 /// Things the event loop must do after the app handled input.
@@ -210,7 +210,7 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(statuses: Vec<pidors_core::AgentStatus>, theme: Theme) -> Self {
+    pub fn new(statuses: Vec<pidoors_core::AgentStatus>, theme: Theme) -> Self {
         let rows: Vec<AgentRow> = statuses
             .into_iter()
             .filter(|s| !s.hidden)
@@ -393,7 +393,7 @@ impl App {
     }
 
     /// Show a hand-off leaving `h.from` (the user typed `/to` there).
-    pub fn note_handoff_sent(&mut self, h: &pidors_core::Handoff, queued: bool) {
+    pub fn note_handoff_sent(&mut self, h: &pidoors_core::Handoff, queued: bool) {
         if let Some(v) = self.views.get_mut(&h.from) {
             v.transcript.notice(
                 Level::Info,
@@ -401,7 +401,7 @@ impl App {
                     "→ handed to {} ({}/{}){}: {}",
                     h.to,
                     h.depth,
-                    pidors_core::config::MAX_HANDOFF_DEPTH,
+                    pidoors_core::config::MAX_HANDOFF_DEPTH,
                     if queued { ", queued" } else { "" },
                     h.task
                 ),
@@ -414,7 +414,7 @@ impl App {
                     "← task from {} ({}/{}): {}",
                     h.from,
                     h.depth,
-                    pidors_core::config::MAX_HANDOFF_DEPTH,
+                    pidoors_core::config::MAX_HANDOFF_DEPTH,
                     h.task
                 ),
             );
@@ -423,7 +423,7 @@ impl App {
     }
 
     /// Show a reply arriving back in `h.to` (the original sender).
-    pub fn note_handoff_reply(&mut self, h: &pidors_core::Handoff) {
+    pub fn note_handoff_reply(&mut self, h: &pidoors_core::Handoff) {
         if let Some(v) = self.views.get_mut(&h.to) {
             v.transcript.notice(
                 Level::Info,
@@ -431,7 +431,7 @@ impl App {
                     "↩ reply from {} arrived in this chat ({}/{})",
                     h.from,
                     h.depth,
-                    pidors_core::config::MAX_HANDOFF_DEPTH
+                    pidoors_core::config::MAX_HANDOFF_DEPTH
                 ),
             );
         }
@@ -500,7 +500,7 @@ impl App {
     }
 
     /// Update a row from the registry's view of the agent (after refresh_state).
-    pub fn sync_status(&mut self, s: &pidors_core::AgentStatus) {
+    pub fn sync_status(&mut self, s: &pidoors_core::AgentStatus) {
         if let Some(r) = self.rows.iter_mut().find(|r| r.name == s.name) {
             r.running = s.running;
             r.started = s.started;
@@ -867,8 +867,8 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pidors_core::transcript::ToolStatus;
-    use pidors_core::{AgentStatus, config::Source};
+    use pidoors_core::transcript::ToolStatus;
+    use pidoors_core::{AgentStatus, config::Source};
 
     fn status(name: &str) -> AgentStatus {
         AgentStatus {
@@ -996,7 +996,7 @@ mod tests {
         let mut a = app();
         let ev = |agent: &str, kind: &str| AgentEvent {
             agent: agent.into(),
-            event: pidors_core::rpc::RpcEvent {
+            event: pidoors_core::rpc::RpcEvent {
                 kind: kind.into(),
                 value: serde_json::json!({"type": kind}),
             },

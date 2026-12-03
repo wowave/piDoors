@@ -1,7 +1,7 @@
 //! Agent definitions.
 //!
 //! An agent is a TOML file. Global definitions live in
-//! `~/.config/pidors/agents/*.toml`; a project may add or override them in
+//! `~/.config/pidoors/agents/*.toml`; a project may add or override them in
 //! `./.agents/*.toml` relative to the project root. A project definition
 //! replaces a global one with the same `name`.
 
@@ -41,13 +41,13 @@ pub struct AgentDef {
     /// Reserved for isolated worktrees (see ROADMAP.md). Parsed, not yet acted on.
     #[serde(default)]
     pub isolated: bool,
-    /// Not shown in agent lists; used by pidors itself (the team wizard's scout).
+    /// Not shown in agent lists; used by pidoors itself (the team wizard's scout).
     #[serde(default)]
     pub hidden: bool,
     /// Avatar: an emoji shown next to the agent (teams set one per character).
     #[serde(default)]
     pub avatar: Option<String>,
-    /// Avatar photo: a 128×128 PNG, relative to `~/.config/pidors/teams/`.
+    /// Avatar photo: a 128×128 PNG, relative to `~/.config/pidoors/teams/`.
     #[serde(default)]
     pub avatar_image: Option<String>,
 }
@@ -240,34 +240,69 @@ pub fn load_agents(project_root: &Path, global_dir: Option<&Path>) -> Vec<Loaded
     by_name.into_iter().map(|(_, la)| la).collect()
 }
 
-/// `~/.config/pidors` (or `$XDG_CONFIG_HOME/pidors`).
+/// Move data from the earlier `pidors` name to `pidoors`, once. Idempotent;
+/// never overwrites an existing `pidoors` directory (merges nothing — if both
+/// exist, the old one is left alone). Also drops the old delegate extension.
+pub fn migrate_legacy_name() {
+    for (old, new) in [
+        (
+            home_dir().join(".config").join("pidors"),
+            home_dir().join(".config").join("pidoors"),
+        ),
+        (
+            home_dir().join(".local").join("share").join("pidors"),
+            home_dir().join(".local").join("share").join("pidoors"),
+        ),
+        (
+            home_dir().join(".local").join("state").join("pidors"),
+            home_dir().join(".local").join("state").join("pidoors"),
+        ),
+    ] {
+        if old.is_dir() && !new.exists() {
+            if let Err(e) = std::fs::rename(&old, &new) {
+                tracing::warn!("could not move {} to {}: {e}", old.display(), new.display());
+            } else {
+                tracing::info!("moved {} → {}", old.display(), new.display());
+            }
+        }
+    }
+    let old_ext = home_pi_dir()
+        .join("agent")
+        .join("extensions")
+        .join("pidors-delegate");
+    if old_ext.is_dir() {
+        let _ = std::fs::remove_dir_all(old_ext);
+    }
+}
+
+/// `~/.config/pidoors` (or `$XDG_CONFIG_HOME/pidoors`).
 pub fn global_config_dir() -> PathBuf {
     if let Some(x) = std::env::var_os("XDG_CONFIG_HOME")
         && !x.is_empty()
     {
-        return PathBuf::from(x).join("pidors");
+        return PathBuf::from(x).join("pidoors");
     }
-    home_dir().join(".config").join("pidors")
+    home_dir().join(".config").join("pidoors")
 }
 
-/// `~/.local/state/pidors` (or `$XDG_STATE_HOME/pidors`).
+/// `~/.local/state/pidoors` (or `$XDG_STATE_HOME/pidoors`).
 pub fn state_dir() -> PathBuf {
     if let Some(x) = std::env::var_os("XDG_STATE_HOME")
         && !x.is_empty()
     {
-        return PathBuf::from(x).join("pidors");
+        return PathBuf::from(x).join("pidoors");
     }
-    home_dir().join(".local").join("state").join("pidors")
+    home_dir().join(".local").join("state").join("pidoors")
 }
 
-/// `~/.local/share/pidors` (or `$XDG_DATA_HOME/pidors`).
+/// `~/.local/share/pidoors` (or `$XDG_DATA_HOME/pidoors`).
 pub fn data_dir() -> PathBuf {
     if let Some(x) = std::env::var_os("XDG_DATA_HOME")
         && !x.is_empty()
     {
-        return PathBuf::from(x).join("pidors");
+        return PathBuf::from(x).join("pidoors");
     }
-    home_dir().join(".local").join("share").join("pidors")
+    home_dir().join(".local").join("share").join("pidoors")
 }
 
 pub fn home_pi_dir() -> PathBuf {
@@ -285,7 +320,7 @@ mod tests {
     use super::*;
 
     fn tmp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("pidors-test-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("pidoors-test-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d

@@ -4,7 +4,7 @@
 //! 1. **Identify** — "Brooklyn Nine-Nine" → title, kind, years, creators,
 //!    setting, mission, leader and members with roles. The user confirms.
 //! 2. **Detail** — every member's full persona plus team dynamics; validated
-//!    and saved as a YAML team under `~/.config/pidors/teams/`, where the
+//!    and saved as a YAML team under `~/.config/pidoors/teams/`, where the
 //!    teams menu picks it up.
 
 use std::path::PathBuf;
@@ -283,7 +283,7 @@ mod tests {
 
     #[test]
     fn saves_yaml_that_the_loader_reads_back() {
-        let dir = std::env::temp_dir().join(format!("pidors-wizard-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("pidoors-wizard-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let t = Team {

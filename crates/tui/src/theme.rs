@@ -1,4 +1,4 @@
-//! Colours. Follows the terminal: `PIDORS_THEME=light|dark` wins, then the
+//! Colours. Follows the terminal: `PIDOORS_THEME=light|dark` wins, then the
 //! `COLORFGBG` variable many terminals set (`fg;bg`), then dark.
 
 use ratatui::style::{Color, Modifier, Style};
@@ -13,7 +13,7 @@ pub enum Mode {
 impl Mode {
     /// Detect from the environment.
     pub fn detect() -> Self {
-        if let Ok(v) = std::env::var("PIDORS_THEME") {
+        if let Ok(v) = std::env::var("PIDOORS_THEME") {
             return match v.trim().to_ascii_lowercase().as_str() {
                 "light" => Mode::Light,
                 "dark" => Mode::Dark,
@@ -175,9 +175,9 @@ impl Theme {
             .collect()
     }
 
-    pub fn tool(&self, status: pidors_core::transcript::ToolStatus) -> Style {
+    pub fn tool(&self, status: pidoors_core::transcript::ToolStatus) -> Style {
         use T::*;
-        use pidors_core::transcript::ToolStatus as T;
+        use pidoors_core::transcript::ToolStatus as T;
         let style = match status {
             Running => self.running,
             Ok => self.muted,
@@ -187,9 +187,9 @@ impl Theme {
         Style::default().patch(style)
     }
 
-    pub fn notice(&self, level: pidors_core::transcript::Level) -> Style {
+    pub fn notice(&self, level: pidoors_core::transcript::Level) -> Style {
         use L::*;
-        use pidors_core::transcript::Level as L;
+        use pidoors_core::transcript::Level as L;
         match level {
             Info => self.accent,
             Warning => self.warning,

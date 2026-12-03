@@ -1,6 +1,6 @@
 //! Real avatar images: found on the web by the scout, downloaded once and
 //! stored locally as 128×128 PNGs, so the UI never hotlinks and works
-//! offline. Lookup is by agent name: `~/.config/pidors/teams/avatars/<agent>.png`.
+//! offline. Lookup is by agent name: `~/.config/pidoors/teams/avatars/<agent>.png`.
 //! The emoji avatar stays as the fallback when there is no photo.
 
 use std::{io::Read, path::PathBuf};
@@ -86,7 +86,7 @@ pub fn fetch(url: &str) -> Result<Vec<u8>> {
     let mut resp = ureq::get(url)
         .header(
             "User-Agent",
-            "pidors/0.4 (+https://github.com/; avatar fetcher)",
+            "pidoors/0.4 (+https://github.com/; avatar fetcher)",
         )
         .header("Accept", "image/*")
         .config()

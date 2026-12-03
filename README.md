@@ -1,4 +1,4 @@
-# pidors
+# piDoors
 
 A multi-agent system on top of [pi](https://pi.dev): persistent, named agents
 you talk to individually and that hand work to each other — your own coding
@@ -8,7 +8,7 @@ the selected agent's chat on the right.
 
 ```
 ┌ 260 ─────────────────┬──────────────────────────────────────────────────────────┐
-│ pidors   pi 1.6.0    │  axe   ⟳ running      glm-5.4 · 1.7k tokens · 1% ctx     │
+│ pidoors   pi 1.6.0    │  axe   ⟳ running      glm-5.4 · 1.7k tokens · 1% ctx     │
 │                      │  Billions · team axe_capital · 6 agents led by Bobby …    │
 │ ▸ axe           ⟳     │──────────────────────────────────────────────────────────│
 │   glm-5.4 ·1.7k      │  ▸ What does the team think about a chipmaker position?   │
@@ -37,12 +37,17 @@ the selected agent's chat on the right.
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
 
+> Formerly called **pidors**. On first start, piDoors moves the old
+> `~/.config/pidors`, `~/.local/share/pidors` and `~/.local/state/pidors`
+> directories to the new name (only when the new ones don't exist yet) and
+> removes the old `pidors-delegate` pi extension.
+
 ## Quick start on a new machine
 
 **1. Prerequisites**
 
 - [Rust](https://rustup.rs) 1.88+ (`rustup update stable`) — edition 2024.
-- `pi` 1.x on your `PATH` (`pi --version`). pidors drives the installed pi; it
+- `pi` 1.x on your `PATH` (`pi --version`). pidoors drives the installed pi; it
   does not bundle it. Log in to a model provider once with `pi` (`/login`),
   or set the provider's API key in the environment — agents inherit pi's
   credentials.
@@ -52,12 +57,12 @@ the selected agent's chat on the right.
 **2. Build and install**
 
 ```sh
-git clone <this repo> && cd pidors
-cargo install --path crates/pidors      # puts `pidors` in ~/.cargo/bin
-pidors --help
+git clone <this repo> && cd pidoors
+cargo install --path crates/pidoors      # puts `pidoors` in ~/.cargo/bin
+pidoors --help
 ```
 
-(Without installing: `cargo run --release --` instead of `pidors`.)
+(Without installing: `cargo run --release --` instead of `pidoors`.)
 
 For the **native desktop GUI** (experimental, see below) also:
 `cargo install --path crates/desktop`.
@@ -66,8 +71,8 @@ For the **native desktop GUI** (experimental, see below) also:
 
 ```sh
 mkdir -p /tmp/demo && cd /tmp/demo
-pidors agents        # lists the built-in worker and reviewer, and your pi version
-pidors gui           # http://127.0.0.1:7373 opens in your browser
+pidoors agents        # lists the built-in worker and reviewer, and your pi version
+pidoors gui           # http://127.0.0.1:7373 opens in your browser
 ```
 
 Type something to `worker`. Then try a team: `teams` → *House M.D.* → the
@@ -77,33 +82,33 @@ recurrent fainting and low sodium"* and watch him convene his team.
 **4. Update / uninstall**
 
 ```sh
-git pull && cargo install --path crates/pidors   # update
-cargo uninstall pidors; rm -rf ~/.config/pidors ~/.local/share/pidors ~/.local/state/pidors ~/.pi/agent/extensions/pidors-delegate
+git pull && cargo install --path crates/pidoors   # update
+cargo uninstall pidoors; rm -rf ~/.config/pidoors ~/.local/share/pidoors ~/.local/state/pidoors ~/.pi/agent/extensions/pidoors-delegate
 ```
 
 ## How it works
 
 Each agent is a long-lived `pi --mode rpc` process, started lazily on first
 use and kept alive until you quit. Agents inherit your normal `~/.pi`
-setup: settings, extensions, MCP servers, skills and credentials. pidors
+setup: settings, extensions, MCP servers, skills and credentials. pidoors
 adds one small pi extension (the `delegate`/`convene` tools) that is inert
-outside pidors.
+outside pidoors.
 
 ```
 crates/core   agent definitions, registry, pi RPC client, hand-offs, teams   (UI-agnostic)
 crates/tui    terminal UI: ratatui, same agent list / chat layout
 crates/web    web GUI: one static page + JSON API + server-sent events
-crates/pidors the binary: TUI by default, `gui`, `team …`, debugging CLI
+crates/pidoors the binary: TUI by default, `gui`, `team …`, debugging CLI
 ```
 
 ## Use
 
 ```sh
 cd your-project
-pidors                           # TUI: agent list left, chat right
-pidors gui                       # web GUI in your browser (--port N, --no-open)
-pidors-desktop                   # native desktop GUI (egui, no browser)
-pidors --team money_heist_crew   # preload a team, then start the TUI
+pidoors                           # TUI: agent list left, chat right
+pidoors gui                       # web GUI in your browser (--port N, --no-open)
+pidoors-desktop                   # native desktop GUI (egui, no browser)
+pidoors --team money_heist_crew   # preload a team, then start the TUI
 ```
 
 Both interfaces share one model: agents on the left (state, model, tokens),
@@ -143,7 +148,7 @@ lines and reasoning, the working agent's name breathes gently.
 `Enter` send · `Alt+Enter` steer · `Esc Esc` abort · `↑/↓` (empty input),
 `Ctrl+P/N`, `Shift+↑/↓` switch agent · `Tab` next unread (completes while
 typing a `/command`) · `PgUp/PgDn/Home/End` scroll · `Ctrl+↑/↓` select a
-block, `Ctrl+Enter` expand it. Colours follow `PIDORS_THEME=light|dark`, then
+block, `Ctrl+Enter` expand it. Colours follow `PIDOORS_THEME=light|dark`, then
 `COLORFGBG`, then dark.
 
 ### Slash commands (both)
@@ -162,7 +167,7 @@ block, `Ctrl+Enter` expand it. Colours follow `PIDORS_THEME=light|dark`, then
 ## Agents
 
 Agents are TOML files. Global definitions live in
-`~/.config/pidors/agents/*.toml`; a project adds or overrides them in
+`~/.config/pidoors/agents/*.toml`; a project adds or overrides them in
 `./.agents/*.toml` (project wins by name). `/reload` picks up changes.
 
 ```toml
@@ -180,7 +185,7 @@ Two agents are built in: `worker` (all tools, may delegate) and `reviewer`
 a file with the same name; the file wins:
 
 ```toml
-# ~/.config/pidors/agents/worker.toml
+# ~/.config/pidoors/agents/worker.toml
 name = "worker"
 prompt = "You are a general-purpose coding agent working inside a multi-agent team."
 model = "your-provider/your-model"
@@ -213,7 +218,7 @@ but web search works.
   belongs to someone else (partner, rival, leader).
 - A chain of replies is cut after **3 hops**; the refusal appears as a notice.
 - Every hand-off, reply, round-table and process start/stop is appended to
-  `~/.local/state/pidors/events.jsonl`.
+  `~/.local/state/pidoors/events.jsonl`.
 
 ## Preset teams
 
@@ -227,16 +232,16 @@ weaknesses, plus the team's setting, mission and dynamics. Each agent also
 gets a detailed card of every teammate; members get the leader's card.
 
 ```sh
-pidors team list                   # the catalogue
-pidors team load money_heist_crew  # writes .agents/*.toml, opens on the leader
-pidors --team the_crows            # load, then start the TUI
-pidors team off                    # remove the generated files (sessions stay)
+pidoors team list                   # the catalogue
+pidoors team load money_heist_crew  # writes .agents/*.toml, opens on the leader
+pidoors --team the_crows            # load, then start the TUI
+pidoors team off                    # remove the generated files (sessions stay)
 ```
 
 or in the GUI's team picker (`teams` button), or `/team` in the TUI.
 Loading writes one editable TOML per person into the project's `.agents/`
 (tracked in `.agents/.team`); loading another team replaces the previous
-one, and only files pidors generated. While a team is loaded, `worker` and
+one, and only files pidoors generated. While a team is loaded, `worker` and
 `reviewer` step aside; `/team off` brings them back.
 
 **Make a team from its name — the wizard.** In the web GUI: **teams → New
@@ -247,27 +252,27 @@ confirm (or correct with a hint and try again). After you confirm it
 researches every member in depth — archetype, expertise, personality,
 quirks, motivation, voice, a canonical line, relationship to the leader,
 weaknesses — plus team dynamics, validates the result and saves it under
-`~/.config/pidors/teams/<id>.yaml`, where the teams menu picks it up. The
+`~/.config/pidoors/teams/<id>.yaml`, where the teams menu picks it up. The
 second pass takes a few minutes for a large cast; you can keep chatting
 meanwhile. Example: *"Brooklyn Nine-Nine"* → 9 agents, led by `captain-holt`.
 
-**Your own teams by hand:** `~/.config/pidors/teams/*.yaml`, same schema
+**Your own teams by hand:** `~/.config/pidoors/teams/*.yaml`, same schema
 (documented at the top of `crates/core/src/teams.rs`; later files override
 bundled teams with the same `id`). Every person may carry an `avatar`: one
-emoji. pidors renders it as a 128×128 avatar (the emoji on a colour pair
+emoji. pidoors renders it as a 128×128 avatar (the emoji on a colour pair
 derived from the name; initials when there is none) in the sidebar, the
 chat header, team cards and messages. All bundled teams have one; the
 wizard picks one per character.
 
 **Real photos.** **teams → Find real avatars** (for the loaded team; or
-`pidors team avatars [id]`) has the scout find each character's actor on
+`pidoors team avatars [id]`) has the scout find each character's actor on
 Wikipedia/Wikimedia Commons — freely licensed, and the only image host
-that allows downloads (Fandom and studios block them) — then pidors
+that allows downloads (Fandom and studios block them) — then pidoors
 downloads each photo, **locates the face** (skin-tone detection, falling
 back to an upper-centre crop), crops a square around it with headroom so
 the circular mask keeps the whole head, and stores it under
-`~/.config/pidors/teams/avatars/<agent>.png` (the original is kept in
-`avatars/raw/`; `pidors team recrop` re-crops them all). The photo replaces the emoji
+`~/.config/pidoors/teams/avatars/<agent>.png` (the original is kept in
+`avatars/raw/`; `pidoors team recrop` re-crops them all). The photo replaces the emoji
 everywhere (the emoji stays as fallback); the team file records
 `avatar_image` so the team travels with its photos. Photos of actors are
 best-effort: check them, and rerun or delete a file if one is wrong.
@@ -291,7 +296,7 @@ saved automatically as you talk and named after your first message.
 ## Sessions
 
 Each agent keeps its own pi sessions under
-`~/.local/share/pidors/sessions/<agent>/`, and pidors resumes the latest one
+`~/.local/share/pidoors/sessions/<agent>/`, and pidoors resumes the latest one
 **for the current project** on startup (matched by the working directory
 recorded in the session), so yesterday's `worker` remembers yesterday's
 context — and a team you come back to resumes where it left off. `/new`
@@ -301,16 +306,16 @@ sessions across `/team off`.
 ## CLI reference
 
 ```sh
-pidors                                  # TUI (default); `pidors tui` is the same
-pidors gui [--port N] [--no-open]       # web GUI on 127.0.0.1 (default 7373)
-pidors team list | load <id> | off      # preset teams
-pidors --team <id>                      # load a team, then start the TUI
-pidors agents                           # list agents and their definitions
-pidors send <agent> <message>           # prompt an agent, stream its run
-pidors steer <agent> <message>          # steer a running agent
-pidors abort <agent>                    # abort an agent's run
-pidors state <agent>                    # pi state as JSON
-pidors messages <agent>                 # transcript as JSON
+pidoors                                  # TUI (default); `pidoors tui` is the same
+pidoors gui [--port N] [--no-open]       # web GUI on 127.0.0.1 (default 7373)
+pidoors team list | load <id> | off      # preset teams
+pidoors --team <id>                      # load a team, then start the TUI
+pidoors agents                           # list agents and their definitions
+pidoors send <agent> <message>           # prompt an agent, stream its run
+pidoors steer <agent> <message>          # steer a running agent
+pidoors abort <agent>                    # abort an agent's run
+pidoors state <agent>                    # pi state as JSON
+pidoors messages <agent>                 # transcript as JSON
 ```
 
 Global options: `-C <dir>` project root (default: current directory),
@@ -320,31 +325,31 @@ Global options: `-C <dir>` project root (default: current directory),
 
 | Path | Holds |
 |---|---|
-| `~/.config/pidors/agents/*.toml` | your global agent definitions (override built-ins by name) |
-| `~/.config/pidors/teams/*.yaml` | your own preset teams |
+| `~/.config/pidoors/agents/*.toml` | your global agent definitions (override built-ins by name) |
+| `~/.config/pidoors/teams/*.yaml` | your own preset teams |
 | `<project>/.agents/*.toml`, `.agents/.team` | project agents and the loaded team (committable) |
-| `~/.local/share/pidors/sessions/<agent>/` | one pi session directory per agent |
-| `~/.local/state/pidors/events.jsonl` | hand-offs, round-tables, process events |
-| `~/.local/state/pidors/logs/<agent>.log`, `pidors.log` | each pi process's stderr; pidors' own log |
-| `~/.local/state/pidors/pidors-*.sock` | the per-project `delegate` socket (one pidors per project) |
-| `~/.pi/agent/extensions/pidors-delegate/` | the `delegate`/`convene` extension pidors installs (inert outside pidors) |
+| `~/.local/share/pidoors/sessions/<agent>/` | one pi session directory per agent |
+| `~/.local/state/pidoors/events.jsonl` | hand-offs, round-tables, process events |
+| `~/.local/state/pidoors/logs/<agent>.log`, `pidoors.log` | each pi process's stderr; pidoors' own log |
+| `~/.local/state/pidoors/pidoors-*.sock` | the per-project `delegate` socket (one pidoors per project) |
+| `~/.pi/agent/extensions/pidoors-delegate/` | the `delegate`/`convene` extension pidoors installs (inert outside pidoors) |
 
 ## Troubleshooting
 
-- **`unsupported pi version`** — pidors checks `pi --version` at start; it
+- **`unsupported pi version`** — pidoors checks `pi --version` at start; it
   needs pi major version 1. `rustup`-style managed pi is fine as long as
-  `pi` is on `PATH` (override with `PIDORS_PI=/path/to/pi`).
+  `pi` is on `PATH` (override with `PIDOORS_PI=/path/to/pi`).
 - **An agent cannot use web search / MCP** — its `tools` list omits
   `"mcp__*"`. Regenerate the team (`/team off`, `/team <id>`) or add it.
-- **`delegate socket unavailable: Address already in use`** — another pidors
+- **`delegate socket unavailable: Address already in use`** — another pidoors
   is already running for the same project (one per project).
-- **Port 7373 in use** — `pidors gui --port 7400`.
+- **Port 7373 in use** — `pidoors gui --port 7400`.
 - **Empty sidebar or stale UI in the browser** — reload; if it persists,
-  check `~/.local/state/pidors/logs/pidors.log`.
+  check `~/.local/state/pidoors/logs/pidoors.log`.
 - **A resumed agent "remembers" something wrong** — it is continuing its
   own earlier session (in-character agents are stubborn about their past
   statements). `/new` starts clean.
-- **Chrome cannot run headless for screenshots** — unrelated to pidors; the
+- **Chrome cannot run headless for screenshots** — unrelated to pidoors; the
   headless checks use jsdom (`scripts/gui_smoke.mjs`).
 
 ## Development
@@ -352,7 +357,7 @@ Global options: `-C <dir>` project root (default: current directory),
 ```sh
 cargo test                                  # 49 tests: unit + fake-pi integration; no model calls
 cargo run -- agents
-python3 scripts/tui_smoke.py <dir> target/debug/pidors 'hello\r' 20 '/quit\r' 1   # drive the TUI in a pty
+python3 scripts/tui_smoke.py <dir> target/debug/pidoors 'hello\r' 20 '/quit\r' 1   # drive the TUI in a pty
 node scripts/gui_smoke.mjs                  # drive the web page in jsdom (needs a gui on :7391)
 node scripts/gui_sidebar_probe.mjs          # count sidebar DOM mutations during a run (healthy: < 10/min)
 ```

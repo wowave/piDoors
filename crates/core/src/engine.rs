@@ -374,7 +374,7 @@ impl Engine {
         self.outbox.drain(..).collect()
     }
 
-    /// Rows as the UI shows them: pidors-internal (hidden) agents left out.
+    /// Rows as the UI shows them: pidoors-internal (hidden) agents left out.
     fn sync_rows(&mut self) {
         self.rows = self
             .reg
@@ -652,7 +652,7 @@ impl Engine {
     }
 
     /// Find real portrait photos for every character of a team (the loaded
-    /// one, or `team_id`). The scout searches; pidors downloads and crops.
+    /// one, or `team_id`). The scout searches; pidoors downloads and crops.
     pub async fn avatars_start(&mut self, team_id: Option<String>) -> Result<()> {
         let id = team_id
             .or_else(|| self.reg.current_team().map(|t| t.id.clone()))
@@ -1027,7 +1027,7 @@ impl Engine {
                     format!("reloaded; removed {}", removed.join(", "))
                 }
             }
-            Parsed::Agents => "agent definitions live in .agents/ (project) and ~/.config/pidors/agents/ (global); edit, then /reload".into(),
+            Parsed::Agents => "agent definitions live in .agents/ (project) and ~/.config/pidoors/agents/ (global); edit, then /reload".into(),
             Parsed::Teams => {
                 let teams = TeamsFile::load_all()?;
                 teams

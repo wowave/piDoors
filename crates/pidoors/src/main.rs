@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
-use pidors_core::{Registry, registry::AgentEvent};
+use pidoors_core::{Registry, registry::AgentEvent};
 use serde_json::Value;
 
 #[derive(Debug, Clone)]
@@ -39,11 +39,11 @@ enum Cmd {
         id: String,
     },
     TeamOff,
-    /// `pidors team avatars [id]`: find real portrait photos for a team.
+    /// `pidoors team avatars [id]`: find real portrait photos for a team.
     TeamAvatars {
         id: Option<String>,
     },
-    /// `pidors team recrop`: re-crop every stored original with the current algorithm.
+    /// `pidoors team recrop`: re-crop every stored original with the current algorithm.
     TeamRecrop,
     Gui {
         port: u16,
@@ -52,26 +52,26 @@ enum Cmd {
 }
 
 fn usage() -> &'static str {
-    "pidors — multi-agent orchestration on top of pi
+    "piDoors — multi-agent orchestration on top of pi
 
 USAGE:
-    pidors                              Start the TUI (default)
-    pidors tui                          Same as above
-    pidors gui [--port N] [--no-open]  Web GUI in your browser (default port 7373)
-    pidors agents                       List agents and their definitions
-    pidors send <agent> <message>       Prompt an agent and stream its run
-    pidors steer <agent> <message>      Steer a running agent
-    pidors abort <agent>                Abort an agent's run
-    pidors state <agent>                Print the agent's pi state as JSON
-    pidors messages <agent>             Print the agent's transcript as JSON
+    pidoors                              Start the TUI (default)
+    pidoors tui                          Same as above
+    pidoors gui [--port N] [--no-open]  Web GUI in your browser (default port 7373)
+    pidoors agents                       List agents and their definitions
+    pidoors send <agent> <message>       Prompt an agent and stream its run
+    pidoors steer <agent> <message>      Steer a running agent
+    pidoors abort <agent>                Abort an agent's run
+    pidoors state <agent>                Print the agent's pi state as JSON
+    pidoors messages <agent>             Print the agent's transcript as JSON
 
 TEAMS:
-    pidors team list                   List preset teams (fictional_teams.yaml)
-    pidors team load <id>              Write a team's agents into ./.agents/
-    pidors team off                    Remove the loaded team's agents
-    pidors team avatars [id]           Find portrait photos for a team's characters (web)
-    pidors team recrop                 Re-crop stored photos with the current algorithm
-    pidors --team <id>                 Start the TUI with a team preloaded
+    pidoors team list                   List preset teams (fictional_teams.yaml)
+    pidoors team load <id>              Write a team's agents into ./.agents/
+    pidoors team off                    Remove the loaded team's agents
+    pidoors team avatars [id]           Find portrait photos for a team's characters (web)
+    pidoors team recrop                 Re-crop stored photos with the current algorithm
+    pidoors --team <id>                 Start the TUI with a team preloaded
 
 OPTIONS:
     -C, --cwd <dir>     Project root (default: current directory)
@@ -150,7 +150,7 @@ fn parse(args: &[String]) -> Result<(PathBuf, Cmd)> {
         bail!("project root {} is not a directory", cwd.display());
     }
     if team.is_some() && !matches!(cmd, Cmd::TeamLoadThenTui { .. }) {
-        bail!("--team cannot be combined with a subcommand; use `pidors team load <id>`");
+        bail!("--team cannot be combined with a subcommand; use `pidoors team load <id>`");
     }
     Ok((cwd, cmd))
 }
@@ -161,7 +161,7 @@ fn main() -> Result<()> {
     if let Cmd::TeamLoadThenTui { id } = &cmd
         && let Err(e) = load_team(&cwd, id)
     {
-        eprintln!("pidors --team {id}: {e}");
+        eprintln!("pidoors --team {id}: {e}");
         std::process::exit(1);
     }
     let rt = tokio::runtime::Builder::new_multi_thread()
@@ -169,13 +169,13 @@ fn main() -> Result<()> {
         .build()?;
     if let Cmd::Gui { port, open } = cmd {
         // A GUI: logs go to a file, not the terminal the server was started from.
-        let log_dir = pidors_core::config::state_dir().join("logs");
+        let log_dir = pidoors_core::config::state_dir().join("logs");
         let _ = std::fs::create_dir_all(&log_dir);
         let file = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            .open(log_dir.join("pidors.log"))
-            .expect("open pidors.log");
+            .open(log_dir.join("pidoors.log"))
+            .expect("open pidoors.log");
         tracing_subscriber::fmt()
             .with_env_filter(
                 tracing_subscriber::EnvFilter::try_from_default_env()
@@ -183,17 +183,17 @@ fn main() -> Result<()> {
             )
             .with_writer(move || file.try_clone().expect("clone log"))
             .init();
-        return rt.block_on(pidors_web::run(cwd, pidors_web::Options { port, open }));
+        return rt.block_on(pidoors_web::run(cwd, pidoors_web::Options { port, open }));
     }
     if matches!(cmd, Cmd::Tui | Cmd::TeamLoadThenTui { .. }) {
         // The TUI owns the terminal: logs go to a file, never stderr.
-        let log_dir = pidors_core::config::state_dir().join("logs");
+        let log_dir = pidoors_core::config::state_dir().join("logs");
         let _ = std::fs::create_dir_all(&log_dir);
         let file = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            .open(log_dir.join("pidors.log"))
-            .expect("open pidors.log");
+            .open(log_dir.join("pidoors.log"))
+            .expect("open pidoors.log");
         tracing_subscriber::fmt()
             .with_env_filter(
                 tracing_subscriber::EnvFilter::try_from_default_env()
@@ -201,7 +201,7 @@ fn main() -> Result<()> {
             )
             .with_writer(move || file.try_clone().expect("clone log"))
             .init();
-        return rt.block_on(pidors_tui::run::run(cwd));
+        return rt.block_on(pidoors_tui::run::run(cwd));
     }
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -222,8 +222,8 @@ async fn run(cwd: PathBuf, cmd: Cmd) -> Result<()> {
         Cmd::Tui | Cmd::TeamLoadThenTui { .. } | Cmd::Gui { .. } => unreachable!(),
         Cmd::TeamList => {
             println!("pi {}", reg.pi_version());
-            let teams = pidors_core::TeamsFile::load_all()?;
-            let loaded = pidors_core::teams::loaded_team(&cwd);
+            let teams = pidoors_core::TeamsFile::load_all()?;
+            let loaded = pidoors_core::teams::loaded_team(&cwd);
             for t in &teams.teams {
                 let mark = if loaded.as_deref() == Some(t.id.as_str()) {
                     " ● loaded"
@@ -242,7 +242,7 @@ async fn run(cwd: PathBuf, cmd: Cmd) -> Result<()> {
                     t.leader.name
                 );
             }
-            println!("\npidors team load <id>  ·  pidors team off  ·  /team inside the TUI");
+            println!("\npidoors team load <id>  ·  pidoors team off  ·  /team inside the TUI");
             Ok(())
         }
         Cmd::TeamLoad { id } => {
@@ -251,7 +251,7 @@ async fn run(cwd: PathBuf, cmd: Cmd) -> Result<()> {
             Ok(())
         }
         Cmd::TeamRecrop => {
-            let (done, failed) = pidors_core::avatars::recrop_all();
+            let (done, failed) = pidoors_core::avatars::recrop_all();
             println!("re-cropped {done} avatars");
             for f in failed {
                 eprintln!("  {f}");
@@ -259,22 +259,22 @@ async fn run(cwd: PathBuf, cmd: Cmd) -> Result<()> {
             Ok(())
         }
         Cmd::TeamAvatars { id } => {
-            let mut engine = pidors_core::Engine::load(&cwd).await?;
+            let mut engine = pidoors_core::Engine::load(&cwd).await?;
             engine.avatars_start(id).await?;
             loop {
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                 match engine.avatars() {
-                    pidors_core::engine::AvatarsJob::Done { found, failed, .. } => {
+                    pidoors_core::engine::AvatarsJob::Done { found, failed, .. } => {
                         println!("found {found} photos");
                         for f in failed {
                             eprintln!("  {f}");
                         }
                         break;
                     }
-                    pidors_core::engine::AvatarsJob::Failed { message } => {
+                    pidoors_core::engine::AvatarsJob::Failed { message } => {
                         anyhow::bail!("{message}")
                     }
-                    pidors_core::engine::AvatarsJob::Downloading { done, total, .. } => {
+                    pidoors_core::engine::AvatarsJob::Downloading { done, total, .. } => {
                         eprint!("\rdownloading {done}/{total}…")
                     }
                     _ => eprint!("\rsearching…"),
@@ -284,11 +284,11 @@ async fn run(cwd: PathBuf, cmd: Cmd) -> Result<()> {
             Ok(())
         }
         Cmd::TeamOff => {
-            let Some(id) = pidors_core::teams::loaded_team(&cwd) else {
+            let Some(id) = pidoors_core::teams::loaded_team(&cwd) else {
                 println!("no team loaded in {}", cwd.display());
                 return Ok(());
             };
-            let removed = pidors_core::teams::unload_team(&cwd, &id)?;
+            let removed = pidoors_core::teams::unload_team(&cwd, &id)?;
             println!("removed team {id}: {}", removed.join(", "));
             Ok(())
         }
@@ -351,12 +351,12 @@ async fn run(cwd: PathBuf, cmd: Cmd) -> Result<()> {
 
 /// Load a preset team into `cwd` and return the agent names written.
 fn load_team(cwd: &std::path::Path, id: &str) -> Result<Vec<String>> {
-    let teams = pidors_core::TeamsFile::load_all()?;
+    let teams = pidoors_core::TeamsFile::load_all()?;
     let team = teams
         .get(id)
         .cloned()
-        .with_context(|| format!("no team named {id}; see `pidors team list`"))?;
-    Ok(pidors_core::teams::load_team(cwd, &team)?)
+        .with_context(|| format!("no team named {id}; see `pidoors team list`"))?;
+    Ok(pidoors_core::teams::load_team(cwd, &team)?)
 }
 
 /// Print events for `agent` until pi reports it has settled.

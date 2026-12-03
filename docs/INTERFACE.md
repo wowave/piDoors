@@ -1,14 +1,14 @@
-# pidors — Interface description
+# pidoors — Interface description
 
 For the design system. Describes every screen and component of the web GUI
-(`pidors gui`) as built, with its tokens. The terminal UI (TUI) renders the
+(`pidoors gui`) as built, with its tokens. The terminal UI (TUI) renders the
 same model with the same colours and is summarised at the end.
 
 ---
 
 ## 1. Product in one paragraph
 
-pidors is a multi-agent chat: a **team of named AI agents** (coding agents or
+pidoors is a multi-agent chat: a **team of named AI agents** (coding agents or
 preset fictional crews) that you talk to individually and that can hand work
 to each other. The interface is one window with two panes — **agents on the
 left, the selected agent's conversation on the right** — and a composer at the
@@ -60,7 +60,7 @@ Follows the system light/dark setting. Both palettes:
 
 ```
 ┌ 260 ─────────────────┬──────────────────────────────────────────────────────┐
-│ pidors   pi 1.6.0    │  agent-name   ⟳ running ······ glm-5.4 · 1.6k tokens · 1% ctx │
+│ pidoors   pi 1.6.0    │  agent-name   ⟳ running ······ glm-5.4 · 1.6k tokens · 1% ctx │
 │                      │──────────────────────────────────────────────────────│
 │ ▸ axe          ⟳     │  ▸ message from the user                              │
 │   glm-5.4 ·1.7k      │                                                       │
@@ -82,7 +82,7 @@ body. Main column is a flex column: header (auto) · chat (1, scrolls) ·
 toast (auto, usually hidden) · composer (auto) · status bar (auto).
 
 ### 4.1 Sidebar (left pane)
-- **Brand row**: `pidors` (700 weight) + `pi <version>` muted, 12 px, padding 12/14/8.
+- **Brand row**: `pidoors` (700 weight) + `pi <version>` muted, 12 px, padding 12/14/8.
 - **Agent list** (`<ul>`), scrolls independently. Each item is a 2-row grid, padding 7/8, radius 8, 2 px between items:
   - row 1: **name** (600 weight, ellipsis) + **badge** right-aligned: `●` amber (unread) takes precedence over `⟳` accent pulsing (running); empty otherwise.
   - row 2 (meta, 12 px muted): model short name (`glm-5.4`, `default` if unknown) and `·1.7k` token count once known.
@@ -147,7 +147,7 @@ commands
   /agents            where agent definitions live
   /reload            re-read agent files
   /help              show keys and commands
-  /quit              stop the pidors server
+  /quit              stop the pidoors server
 ```
 
 ### 5.2 Command palette — `Ctrl+K`
@@ -211,11 +211,11 @@ open, `Enter` accepts instead of sending.
 
 ## 8. Terminal UI (same model, text rendering)
 
-`pidors` opens a ratatui interface with identical structure and colours: a
+`pidoors` opens a ratatui interface with identical structure and colours: a
 26-column agent list (`>` highlight, `▸` running, `●` unread, name + model ·
 tokens) on the left; a bordered chat pane titled ` agent  glm-5.4 · 1.6k
 tokens · 1% ctx · $0.002` on the right; a 3-row composer (`agent › `, cursor,
 toast line); a 1-row footer. Blocks use the same glyphs; tool lines are
 `  ✅ bash command="ls" — 11 ms`, expandable with `Ctrl+Enter` on a block
 selected via `Ctrl+↑/↓`. Help is an overlay panel (`/help`). Dark/light
-follows `PIDORS_THEME`, then `COLORFGBG`, then dark.
+follows `PIDOORS_THEME`, then `COLORFGBG`, then dark.

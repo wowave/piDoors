@@ -1,4 +1,4 @@
-//! pidors-core: multi-agent orchestration on top of [pi](https://pi.dev).
+//! pidoors-core: multi-agent orchestration on top of [pi](https://pi.dev).
 //!
 //! One long-lived `pi --mode rpc` process per agent ([`rpc`]), started lazily
 //! by the [`registry`], with agents defined as TOML files ([`config`]). This

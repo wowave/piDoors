@@ -2,11 +2,11 @@
 //! protocol as `pi --mode rpc`. No model calls, no network.
 //!
 //! `fake_pi_entry` is an ordinary test that, when started by another test with
-//! `PIDORS_FAKE_PI=1`, becomes the fake server on stdin/stdout instead.
+//! `PIDOORS_FAKE_PI=1`, becomes the fake server on stdin/stdout instead.
 
 use std::{os::fd::FromRawFd, path::Path, time::Duration};
 
-use pidors_core::{
+use pidoors_core::{
     Error,
     config::{AgentDef, LoadedAgent, Source, builtin_agents},
     registry::Registry,
@@ -28,7 +28,7 @@ fn write_line(out: &mut std::io::BufWriter<std::fs::File>, v: &Value) {
 
 #[test]
 fn fake_pi_entry() {
-    if std::env::var_os("PIDORS_FAKE_PI").is_none() {
+    if std::env::var_os("PIDOORS_FAKE_PI").is_none() {
         return;
     }
     let rt = tokio::runtime::Builder::new_current_thread()
@@ -115,14 +115,14 @@ async fn spawn_fake() -> RpcClient {
         "fake",
         &fake_pi_args(),
         Path::new("."),
-        &[("PIDORS_FAKE_PI", "1")],
+        &[("PIDOORS_FAKE_PI", "1")],
     )
     .await
     .expect("spawn fake pi")
 }
 
 async fn collect_until_settled(
-    rx: &mut tokio::sync::broadcast::Receiver<pidors_core::rpc::RpcEvent>,
+    rx: &mut tokio::sync::broadcast::Receiver<pidoors_core::rpc::RpcEvent>,
 ) -> Vec<Value> {
     let mut got = Vec::new();
     loop {

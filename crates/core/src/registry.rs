@@ -54,7 +54,7 @@ pub struct AgentStatus {
     pub unread: bool,
     /// Whether the agent may hand work to others (from its definition).
     pub can_delegate: bool,
-    /// Not shown in agent lists (pidors-internal agents).
+    /// Not shown in agent lists (pidoors-internal agents).
     pub hidden: bool,
     /// Avatar emoji.
     pub avatar: Option<String>,
@@ -125,7 +125,7 @@ pub struct Registry {
 }
 
 /// The pi extension that gives agents the `delegate` tool.
-pub const DELEGATE_EXTENSION: &str = include_str!("../assets/pidors-delegate.ts");
+pub const DELEGATE_EXTENSION: &str = include_str!("../assets/pidoors-delegate.ts");
 
 /// Where it is installed under the user's pi directory.
 pub fn delegate_extension_path() -> PathBuf {
@@ -134,7 +134,7 @@ pub fn delegate_extension_path() -> PathBuf {
         .unwrap_or_else(|| config::home_pi_dir().join("agent"));
     pi_dir
         .join("extensions")
-        .join("pidors-delegate")
+        .join("pidoors-delegate")
         .join("index.ts")
 }
 
@@ -172,6 +172,7 @@ impl Registry {
     }
     /// Verify pi, load agent definitions. Does not start any process.
     pub async fn load(project_root: &Path) -> Result<Self> {
+        config::migrate_legacy_name();
         let pi_version = check_pi_version().await?;
         let global = config::global_config_dir().join("agents");
         let loaded = config::load_agents(project_root, Some(&global));
@@ -632,16 +633,16 @@ impl Registry {
         std::fs::create_dir_all(&session_dir)?;
         let env: Vec<(String, String)> = {
             let mut v = vec![
-                ("PIDORS_AGENT".to_string(), name.to_string()),
+                ("PIDOORS_AGENT".to_string(), name.to_string()),
                 (
-                    "PIDORS_CAN_DELEGATE".to_string(),
+                    "PIDOORS_CAN_DELEGATE".to_string(),
                     if self.can_delegate(name) { "1" } else { "0" }.to_string(),
                 ),
             ];
             if let Some(sock) = &self.socket_path {
-                v.push(("PIDORS_SOCKET".to_string(), sock.display().to_string()));
+                v.push(("PIDOORS_SOCKET".to_string(), sock.display().to_string()));
                 v.push((
-                    "PIDORS_AGENTS".to_string(),
+                    "PIDOORS_AGENTS".to_string(),
                     self.agents
                         .iter()
                         .filter(|a| a.def.name != name)
@@ -880,7 +881,7 @@ impl Registry {
 
     /// Re-read agent definitions. Idle agents pick up their new definition
     /// immediately; running agents keep the definition they started with until
-    /// pidors restarts. Removed agents are stopped. Returns removed names.
+    /// pidoors restarts. Removed agents are stopped. Returns removed names.
     pub fn reload(&mut self) -> Vec<String> {
         let global = crate::config::global_config_dir().join("agents");
         let fresh = crate::config::load_agents(&self.project_root, Some(&global));

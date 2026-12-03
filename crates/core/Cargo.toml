@@ -1,5 +1,5 @@
 [package]
-name = "pidors-core"
+name = "pidoors-core"
 description = "Multi-agent orchestration on top of pi: agent registry, pi RPC client, hand-offs"
 version.workspace = true
 edition.workspace = true

@@ -1,5 +1,5 @@
-//! pidors desktop — a native GUI (egui) with the agent list on the left and
-//! the selected agent's chat on the right, over the same `pidors_core`
+//! pidoors desktop — a native GUI (egui) with the agent list on the left and
+//! the selected agent's chat on the right, over the same `pidoors_core`
 //! engine as the other interfaces.
 //!
 //! Threads: eframe owns the main thread; a background thread runs the tokio
@@ -20,7 +20,7 @@ use std::{
 use eframe::egui;
 use egui::containers::{Area, CentralPanel, Frame, Panel, Window};
 use egui_commonmark::{CommonMarkCache, CommonMarkViewer};
-use pidors_core::{
+use pidoors_core::{
     AgentEvent,
     command::{self, Parsed},
     engine::{Engine, Push, TeamCard},
@@ -62,7 +62,7 @@ fn main() -> eframe::Result<()> {
     {
         let ctx_slot = ctx_slot.clone();
         std::thread::Builder::new()
-            .name("pidors-engine".into())
+            .name("pidoors-engine".into())
             .spawn(move || {
                 let rt = tokio::runtime::Builder::new_multi_thread()
                     .enable_all()
@@ -77,11 +77,11 @@ fn main() -> eframe::Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1280.0, 820.0])
             .with_min_inner_size([820.0, 520.0])
-            .with_title("pidors"),
+            .with_title("piDoors"),
         ..Default::default()
     };
     eframe::run_native(
-        "pidors",
+        "pidoors",
         options,
         Box::new(move |cc| {
             *ctx_slot.lock().unwrap() = Some(cc.egui_ctx.clone());
@@ -208,7 +208,7 @@ struct App {
     loaded: bool,
     fatal: Option<String>,
     pi_version: String,
-    rows: Vec<pidors_core::AgentStatus>,
+    rows: Vec<pidoors_core::AgentStatus>,
     selected: Option<String>,
     transcripts: HashMap<String, Vec<Block>>,
     team_title: Option<String>,
@@ -265,7 +265,7 @@ impl App {
         }
     }
 
-    fn selected_row(&self) -> Option<&pidors_core::AgentStatus> {
+    fn selected_row(&self) -> Option<&pidoors_core::AgentStatus> {
         self.selected
             .as_ref()
             .and_then(|s| self.rows.iter().find(|r| r.name == *s))
@@ -403,7 +403,7 @@ impl App {
                 .frame(Frame::central_panel(ui.style()))
                 .show(ui, |ui| {
                     ui.add_space(40.0);
-                    ui.heading("pidors could not start");
+                    ui.heading("pidoors could not start");
                     ui.label(e);
                 });
             return;
@@ -440,7 +440,7 @@ impl App {
             .show(root, |ui| {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    ui.strong("pidors");
+                    ui.strong("piDoors");
                     ui.label(egui::RichText::new(format!("pi {}", self.pi_version)).weak());
                 });
                 ui.add_space(4.0);
@@ -932,11 +932,11 @@ impl App {
             }
             Block::Notice { level, text } => {
                 let color = match level {
-                    pidors_core::transcript::Level::Info => ui.visuals().selection.bg_fill,
-                    pidors_core::transcript::Level::Warning => {
+                    pidoors_core::transcript::Level::Info => ui.visuals().selection.bg_fill,
+                    pidoors_core::transcript::Level::Warning => {
                         egui::Color32::from_rgb(220, 160, 40)
                     }
-                    pidors_core::transcript::Level::Error => egui::Color32::from_rgb(230, 90, 90),
+                    pidoors_core::transcript::Level::Error => egui::Color32::from_rgb(230, 90, 90),
                 };
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new("┆").color(color));
@@ -963,7 +963,7 @@ impl App {
     }
 
     fn draw_help(&mut self, ctx: &egui::Context) {
-        Window::new("pidors — help")
+        Window::new("pidoors — help")
             .open(&mut self.help_open)
             .resizable(false)
             .show(ctx, |ui| {

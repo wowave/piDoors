@@ -6,7 +6,7 @@ use std::{collections::HashMap, path::PathBuf, process::Command, time::Duration}
 use anyhow::{Context, Result};
 use crossterm::event::{Event, EventStream, KeyEventKind};
 use futures_lite::StreamExt;
-use pidors_core::{
+use pidoors_core::{
     AgentEvent, Registry,
     delegate_socket::{DelegateReply, Incoming},
     transcript::{Level, Transcript},
@@ -24,7 +24,7 @@ use crate::{
 const FRAME: Duration = Duration::from_millis(33);
 
 /// TOML template for `/agents <name>` when the file does not exist yet.
-const AGENT_TEMPLATE: &str = r#"# Agent definition for pidors. Delete this file to remove the agent.
+const AGENT_TEMPLATE: &str = r#"# Agent definition for pidoors. Delete this file to remove the agent.
 # Paths are relative to the project root. Restart agents to apply changes.
 name = "{name}"
 prompt = "You are a specialist on this team. Describe what you do and how you report back."
@@ -37,7 +37,7 @@ prompt = "You are a specialist on this team. Describe what you do and how you re
 
 pub async fn run(cwd: PathBuf) -> Result<()> {
     // Give agents the `delegate` tool: an extension under the user's pi dir.
-    let installed = pidors_core::registry::install_delegate_extension().is_ok_and(|c| c);
+    let installed = pidoors_core::registry::install_delegate_extension().is_ok_and(|c| c);
 
     let mut reg = Registry::load(&cwd).await.context("loading agents")?;
     let mut rx = reg.events();
@@ -66,9 +66,9 @@ pub async fn run(cwd: PathBuf) -> Result<()> {
                 v.scroll.from_bottom = 0;
             }
             if let Ok(st) = reg.refresh_state(&name).await {
-                app.sync_status(&pidors_core::AgentStatus {
+                app.sync_status(&pidoors_core::AgentStatus {
                     name,
-                    source: pidors_core::config::Source::Builtin,
+                    source: pidoors_core::config::Source::Builtin,
                     running: false,
                     started: true,
                     model: st
@@ -221,7 +221,7 @@ async fn drive(
         for incoming in list {
             let _ = incoming
                 .answer
-                .send(DelegateReply::err(String::from("pidors is shutting down")));
+                .send(DelegateReply::err(String::from("pidoors is shutting down")));
         }
     }
     Ok(())
@@ -361,7 +361,7 @@ async fn perform(
         }
         Effect::Handoff { from, to, task } => match reg.handoff(&from, &to, &task).await {
             Ok((h, d)) => {
-                app.note_handoff_sent(&h, matches!(d, pidors_core::registry::Disposition::Queued));
+                app.note_handoff_sent(&h, matches!(d, pidoors_core::registry::Disposition::Queued));
                 if let Some(r) = app.rows.iter_mut().find(|r| r.name == to) {
                     r.running = true;
                     r.started = true;
@@ -376,9 +376,9 @@ async fn perform(
             )
             .await;
         }
-        Effect::ListTeams => match pidors_core::TeamsFile::load_all() {
+        Effect::ListTeams => match pidoors_core::TeamsFile::load_all() {
             Ok(teams) => {
-                let loaded = pidors_core::teams::loaded_team(reg.project_root());
+                let loaded = pidoors_core::teams::loaded_team(reg.project_root());
                 let listing = teams
                     .teams
                     .iter()
@@ -405,11 +405,11 @@ async fn perform(
         },
         Effect::LoadTeam { id } => {
             let root = reg.project_root().to_path_buf();
-            let result = pidors_core::TeamsFile::load_all().and_then(|f| {
+            let result = pidoors_core::TeamsFile::load_all().and_then(|f| {
                 let team = f.get(&id).cloned().ok_or_else(|| {
-                    pidors_core::Error::Teams(format!("no team named {id}; /team lists them"))
+                    pidoors_core::Error::Teams(format!("no team named {id}; /team lists them"))
                 })?;
-                let names = pidors_core::teams::load_team(&root, &team)?;
+                let names = pidoors_core::teams::load_team(&root, &team)?;
                 Ok(names)
             });
             match result {
@@ -417,7 +417,7 @@ async fn perform(
                     reload(app, reg);
                     if let Some(leader) = reg
                         .current_team()
-                        .map(|t| pidors_core::teams::Team::agent_name(&t.leader))
+                        .map(|t| pidoors_core::teams::Team::agent_name(&t.leader))
                     {
                         app.select_named(&leader);
                     }
@@ -430,7 +430,7 @@ async fn perform(
             }
         }
         Effect::NewChat => {
-            let store = match pidors_core::chat::ChatStore::open(reg.project_root()) {
+            let store = match pidoors_core::chat::ChatStore::open(reg.project_root()) {
                 Ok(s) => s,
                 Err(e) => {
                     app.toast(format!("/newchat: {e}"));
@@ -440,17 +440,17 @@ async fn perform(
             reg.stop_agents().await;
             app.drop_parked_handoffs = true;
             for v in app.views.values_mut() {
-                v.transcript = pidors_core::transcript::Transcript::new();
+                v.transcript = pidoors_core::transcript::Transcript::new();
                 v.invalidate();
                 v.scroll = crate::app::Scroll::default();
             }
-            let chat = pidors_core::chat::Chat::new(reg.current_team().map(|t| t.id.clone()));
+            let chat = pidoors_core::chat::Chat::new(reg.current_team().map(|t| t.id.clone()));
             let _ = store.save(&chat);
             reg.set_chat_sessions(Some(Default::default()));
             app.toast("new chat");
         }
         Effect::ListChats => {
-            let Ok(store) = pidors_core::chat::ChatStore::open(reg.project_root()) else {
+            let Ok(store) = pidoors_core::chat::ChatStore::open(reg.project_root()) else {
                 app.toast("/chats: cannot open the chat store");
                 return Ok(false);
             };
@@ -478,7 +478,7 @@ async fn perform(
                             } else {
                                 c.title.trim()
                             },
-                            pidors_core::chat::fmt_date(c.created),
+                            pidoors_core::chat::fmt_date(c.created),
                             c.team
                                 .as_deref()
                                 .map(|t| format!(" · team {t}"))
@@ -489,7 +489,7 @@ async fn perform(
             }
         }
         Effect::SwitchChat { id } => {
-            let store = match pidors_core::chat::ChatStore::open(reg.project_root()) {
+            let store = match pidoors_core::chat::ChatStore::open(reg.project_root()) {
                 Ok(s) => s,
                 Err(e) => {
                     app.toast(format!("/chats: {e}"));
@@ -515,20 +515,20 @@ async fn perform(
             let current_team = reg.current_team().map(|t| t.id.clone());
             if chat.team != current_team {
                 if let Some(t) = &chat.team {
-                    if let Ok(teams) = pidors_core::TeamsFile::load_all()
+                    if let Ok(teams) = pidoors_core::TeamsFile::load_all()
                         && let Some(team) = teams.get(t).cloned()
                     {
-                        let _ = pidors_core::teams::load_team(reg.project_root(), &team);
+                        let _ = pidoors_core::teams::load_team(reg.project_root(), &team);
                     }
                 } else if let Some(t) = &current_team {
-                    let _ = pidors_core::teams::unload_team(reg.project_root(), t);
+                    let _ = pidoors_core::teams::unload_team(reg.project_root(), t);
                 }
                 reload(app, reg);
             }
             reg.stop_agents().await;
             app.drop_parked_handoffs = true;
             for v in app.views.values_mut() {
-                v.transcript = pidors_core::transcript::Transcript::new();
+                v.transcript = pidoors_core::transcript::Transcript::new();
                 v.invalidate();
                 v.scroll = crate::app::Scroll::default();
             }
@@ -578,8 +578,8 @@ async fn perform(
         }
         Effect::UnloadTeam => {
             let root = reg.project_root().to_path_buf();
-            match pidors_core::teams::loaded_team(&root) {
-                Some(id) => match pidors_core::teams::unload_team(&root, &id) {
+            match pidoors_core::teams::loaded_team(&root) {
+                Some(id) => match pidoors_core::teams::unload_team(&root, &id) {
                     Ok(removed) => {
                         reload(app, reg);
                         app.toast(format!("removed team {id} ({})", removed.join(", ")));
@@ -665,7 +665,7 @@ fn edit_agent(reg: &Registry, name: Option<String>) -> Result<String> {
     }
     // If the user changed `name`, rename the file to match.
     let text = std::fs::read_to_string(&path)?;
-    if let Ok(def) = toml::from_str::<pidors_core::config::AgentDef>(&text) {
+    if let Ok(def) = toml::from_str::<pidoors_core::config::AgentDef>(&text) {
         let want = dir.join(format!("{}.toml", def.name));
         if want != path {
             std::fs::rename(&path, &want)?;

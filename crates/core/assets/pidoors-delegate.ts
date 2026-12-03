@@ -1,18 +1,18 @@
 /**
- * pidors — `delegate` tool.
+ * pidoors — `delegate` tool.
  *
- * Installed by pidors into ~/.pi/agent/extensions/pidors-delegate/. Lets an
- * agent hand a task to another agent in the same pidors session. Inert
- * unless pidors started the process: it needs PIDORS_SOCKET and
- * PIDORS_CAN_DELEGATE=1, so plain `pi` never sees the tool.
+ * Installed by pidoors into ~/.pi/agent/extensions/pidoors-delegate/. Lets an
+ * agent hand a task to another agent in the same pidoors session. Inert
+ * unless pidoors started the process: it needs PIDOORS_SOCKET and
+ * PIDOORS_CAN_DELEGATE=1, so plain `pi` never sees the tool.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { connect } from "node:net";
 import { Type } from "typebox";
 
-const SOCKET = process.env.PIDORS_SOCKET;
-const CAN = process.env.PIDORS_CAN_DELEGATE === "1";
-const AGENTS = (process.env.PIDORS_AGENTS ?? "").split(",").filter(Boolean);
+const SOCKET = process.env.PIDOORS_SOCKET;
+const CAN = process.env.PIDOORS_CAN_DELEGATE === "1";
+const AGENTS = (process.env.PIDOORS_AGENTS ?? "").split(",").filter(Boolean);
 
 interface DelegateResult {
 	ok: boolean;
@@ -34,10 +34,10 @@ function ask(payload: unknown): Promise<DelegateResult> {
 			try {
 				resolve(JSON.parse(buf) as DelegateResult);
 			} catch {
-				reject(new Error(`pidors returned invalid JSON: ${buf.slice(0, 200)}`));
+				reject(new Error(`pidoors returned invalid JSON: ${buf.slice(0, 200)}`));
 			}
 		});
-		sock.on("error", (e) => reject(new Error(`pidors delegate socket: ${e.message}`)));
+		sock.on("error", (e) => reject(new Error(`pidoors delegate socket: ${e.message}`)));
 	});
 }
 
@@ -55,7 +55,7 @@ export default function (pi: ExtensionAPI) {
 		async execute(_toolCallId, params: { topic: string }) {
 			let res: DelegateResult & { members?: string[] };
 			try {
-				res = await ask({ type: "convene", from: process.env.PIDORS_AGENT, to: "", task: params.topic, topic: params.topic });
+				res = await ask({ type: "convene", from: process.env.PIDOORS_AGENT, to: "", task: params.topic, topic: params.topic });
 			} catch (e) {
 				return { content: [{ type: "text", text: `convene failed: ${(e as Error).message}` }] };
 			}
@@ -69,7 +69,7 @@ export default function (pi: ExtensionAPI) {
 		name: "delegate",
 		label: "delegate",
 		description:
-			`Hand a task to another agent in this pidors session and wait for its reply. ` +
+			`Hand a task to another agent in this pidoors session and wait for its reply. ` +
 			`Available agents: ${AGENTS.join(", ") || "(none)"}. ` +
 			`Use this when a task is better done by a specialist (for example a code review by \`reviewer\`). ` +
 			`The reply is returned as the tool result. Chains are limited to 3 hops. For the whole team at once, use \`convene\`.`,
@@ -80,7 +80,7 @@ export default function (pi: ExtensionAPI) {
 		async execute(_toolCallId, params: { to: string; task: string }) {
 			let res: DelegateResult;
 			try {
-				res = await ask({ type: "delegate", from: process.env.PIDORS_AGENT, to: params.to, task: params.task });
+				res = await ask({ type: "delegate", from: process.env.PIDOORS_AGENT, to: params.to, task: params.task });
 			} catch (e) {
 				return { content: [{ type: "text", text: `delegate failed: ${(e as Error).message}` }] };
 			}

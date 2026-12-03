@@ -17,13 +17,13 @@ TUI is in daily use.
   (confirm on first press). Commands: `/to`, `/new`, `/agents`, `/help`,
   `/quit`, `/reload`, with `Tab` autocomplete.
 - [x] **M3 — Hand-offs and persistence.**
-- [x] **Preset teams** — load fictional crews from `fictional_teams.yaml` as project agents (`/team`, `pidors team …`, `--team`). `/to <agent> <task>`; the target
+- [x] **Preset teams** — load fictional crews from `fictional_teams.yaml` as project agents (`/team`, `pidoors team …`, `--team`). `/to <agent> <task>`; the target
   gets the task as a message and its final reply is posted back into the
   sender's chat. A `delegate` tool for agents with `can_delegate = true`,
-  provided by a small pi extension over `$PIDORS_SOCKET` (inert when the
+  provided by a small pi extension over `$PIDOORS_SOCKET` (inert when the
   variable is absent). Depth limit 3. Resume each agent's last session for
   the project on startup; `/new` resets only the active agent. Append-only
-  event log at `~/.local/state/pidors/events.jsonl`.
+  event log at `~/.local/state/pidoors/events.jsonl`.
 
 ## Later
 
