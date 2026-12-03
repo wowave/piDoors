@@ -46,23 +46,32 @@ the selected agent's chat on the right.
 
 **1. Prerequisites**
 
-- [Rust](https://rustup.rs) 1.88+ (`rustup update stable`) — edition 2024.
-- `pi` 1.x on your `PATH` (`pi --version`). pidoors drives the installed pi; it
-  does not bundle it. Log in to a model provider once with `pi` (`/login`),
-  or set the provider's API key in the environment — agents inherit pi's
-  credentials.
-- Optional: a terminal that reports 24-bit colour and `COLORFGBG` (iTerm2,
-  Ghostty, WezTerm, kitty, Terminal.app all do) for dark/light in the TUI.
+- **OS:** macOS or Linux (developed and tested on macOS). Windows is
+  untested — the TUI needs a POSIX terminal and the web GUI is untested there.
+- **Rust** 1.95 or newer ([rustup](https://rustup.rs): `rustup update stable`).
+- **pi** 1.x on your `PATH` (`pi --version`). piDoors drives the installed
+  pi and does not bundle it. Log in to a model provider once with `pi`
+  (`/login` inside pi), or set the provider's API key in the environment —
+  agents inherit pi's credentials and use pi's default model unless an agent
+  file says otherwise (`pi --list-models` shows what is available).
+- **Optional — web search and other tools:** agents inherit every MCP
+  server configured in `~/.pi/agent/mcp.json`. For web search, add one (for
+  example Keenable's keyless server: `pi mcp add keenable --url
+  https://api.keenable.ai/mcp`). Without it, agents simply have no web tool.
+- **Optional:** a terminal with 24-bit colour and `COLORFGBG` (iTerm2,
+  Ghostty, WezTerm, kitty, Terminal.app) for dark/light in the TUI.
 
 **2. Build and install**
 
 ```sh
-git clone <this repo> && cd pidoors
+git clone https://github.com/wowave/piDoors.git && cd piDoors
 cargo install --path crates/pidoors      # puts `pidoors` in ~/.cargo/bin
 pidoors --help
 ```
 
-(Without installing: `cargo run --release --` instead of `pidoors`.)
+(Without installing: `cargo run --release -p pidoors -- gui` etc. Building
+the whole workspace — `cargo build` / `cargo test` at the root — also builds
+the experimental desktop crate and needs Rust 1.95+.)
 
 For the **native desktop GUI** (experimental, see below) also:
 `cargo install --path crates/desktop`.
@@ -71,7 +80,8 @@ For the **native desktop GUI** (experimental, see below) also:
 
 ```sh
 mkdir -p /tmp/demo && cd /tmp/demo
-pidoors agents        # lists the built-in worker and reviewer, and your pi version
+pidoors agents        # lists the built-in worker, reviewer and scout, and your pi version
+pidoors send worker "Reply with the single word PONG."   # one real model call through pi
 pidoors gui           # http://127.0.0.1:7373 opens in your browser
 ```
 
@@ -79,10 +89,17 @@ Type something to `worker`. Then try a team: `teams` → *House M.D.* → the
 dialogue opens on `house` — ask *"differential for a 32-year-old woman with
 recurrent fainting and low sodium"* and watch him convene his team.
 
-**4. Update / uninstall**
+**4. Bring your settings along** (optional)
+
+Copy `~/.config/pidoors/agents/*.toml` (model overrides etc.),
+`~/.config/pidoors/teams/` (your own teams, with `avatars/`) and, if you
+want the history, `~/.local/share/pidoors/` (sessions and chats). Nothing
+in the repository is machine-specific.
+
+**5. Update / uninstall**
 
 ```sh
-git pull && cargo install --path crates/pidoors   # update
+cd piDoors && git pull && cargo install --path crates/pidoors   # update
 cargo uninstall pidoors; rm -rf ~/.config/pidoors ~/.local/share/pidoors ~/.local/state/pidoors ~/.pi/agent/extensions/pidoors-delegate
 ```
 
@@ -357,7 +374,7 @@ Global options: `-C <dir>` project root (default: current directory),
 ```sh
 cargo test                                  # 49 tests: unit + fake-pi integration; no model calls
 cargo run -- agents
-python3 scripts/tui_smoke.py <dir> target/debug/pidoors 'hello\r' 20 '/quit\r' 1   # drive the TUI in a pty
+python3 scripts/tui_smoke.py <dir> target/debug/pidoors 'hello\r' 20 '/quit\r' 1   # drive the TUI in a pty (needs Python 3)
 node scripts/gui_smoke.mjs                  # drive the web page in jsdom (needs a gui on :7391)
 node scripts/gui_sidebar_probe.mjs          # count sidebar DOM mutations during a run (healthy: < 10/min)
 ```
