@@ -273,7 +273,33 @@
     // A lone `~` is an approximation ("~20 bytes"), not strikethrough; marked's GFM
     // mode would cross out text between two of them. Keep `~~word~~` working.
     const safe = text.replace(/(^|[^~])~(?!~)/g, "$1\\~");
-    try { return marked.parse(safe, { breaks: true, gfm: true }); } catch { return escapeHtml(text); }
+    try { return sanitize(marked.parse(safe, { breaks: true, gfm: true })); } catch { return escapeHtml(text); }
+  }
+
+  // Agent text can carry anything a web page or tool put into it, so the
+  // HTML marked produces is reduced to an allowlist before it reaches the
+  // page: known formatting tags, a few attributes, http(s)/mailto links only.
+  const SAFE_TAGS = new Set(["A", "B", "BLOCKQUOTE", "BR", "CODE", "DEL", "EM", "H1", "H2", "H3", "H4", "H5", "H6", "HR", "I", "INPUT", "LI", "OL", "P", "PRE", "S", "STRONG", "SUB", "SUP", "TABLE", "TBODY", "TD", "TH", "THEAD", "TR", "UL"]);
+  const SAFE_ATTRS = { A: ["href", "title"], CODE: ["class"], OL: ["start"], TD: ["align"], TH: ["align"], INPUT: ["type", "checked", "disabled"] };
+  function sanitize(html) {
+    // A <template> parses without running scripts or loading anything.
+    const t = document.createElement("template");
+    t.innerHTML = html;
+    for (const node of [...t.content.querySelectorAll("*")]) {
+      if (!t.content.contains(node)) continue; // went away with its parent
+      const ok = SAFE_TAGS.has(node.tagName) && (node.tagName !== "INPUT" || node.getAttribute("type") === "checkbox");
+      if (!ok) { node.replaceWith(document.createTextNode(node.outerHTML)); continue; }
+      for (const a of [...node.attributes]) {
+        if (!(SAFE_ATTRS[node.tagName] || []).includes(a.name)) node.removeAttribute(a.name);
+      }
+      if (node.tagName === "A") {
+        if (!/^(https?:|mailto:)/i.test(node.getAttribute("href") || "")) node.removeAttribute("href");
+        node.setAttribute("target", "_blank");
+        node.setAttribute("rel", "noopener noreferrer");
+      }
+      if (node.tagName === "INPUT") node.setAttribute("disabled", "");
+    }
+    return t.innerHTML;
   }
 
   function escapeHtml(s) { return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
