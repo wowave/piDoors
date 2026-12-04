@@ -2,6 +2,7 @@
 name = "pidoors"
 description = "Multi-agent system on top of pi: agent list on the left, chat on the right"
 version.workspace = true
+default-run = "pidoors"
 edition.workspace = true
 license.workspace = true
 
