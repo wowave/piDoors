@@ -69,12 +69,7 @@ cargo install --path crates/pidoors      # puts `pidoors` in ~/.cargo/bin
 pidoors --help
 ```
 
-(Without installing: `cargo run --release -p pidoors -- gui` etc. Building
-the whole workspace — `cargo build` / `cargo test` at the root — also builds
-the experimental desktop crate and needs Rust 1.95+.)
-
-For the **native desktop GUI** (experimental, see below) also:
-`cargo install --path crates/desktop`.
+(Without installing: `cargo run --release -p pidoors -- gui` etc.)
 
 **3. Check**
 
@@ -124,7 +119,6 @@ crates/pidoors the binary: TUI by default, `gui`, `team …`, debugging CLI
 cd your-project
 pidoors                           # TUI: agent list left, chat right
 pidoors gui                       # web GUI in your browser (--port N, --no-open)
-pidoors-desktop                   # native desktop GUI (egui, no browser)
 pidoors --team money_heist_crew   # preload a team, then start the TUI
 ```
 
@@ -147,18 +141,6 @@ screen for designers.
 | `Tab` | accept an autocomplete item; otherwise next agent with unread output |
 | `Ctrl+K` | command palette |
 | click a tool or thinking line | expand / collapse it |
-
-### Desktop GUI (egui) — experimental
-
-> Work in progress: it launches but the first build renders only the empty
-> panels (text/widgets missing) on egui 0.37; not yet usable. Parked for now.
-
-The same layout as the web GUI — agents left, chat right, composer at the
-bottom — rendered natively (no browser, no webview), following the system
-dark/light theme. Same keys as the web GUI (`Enter` send, `Ctrl+Enter`
-steer, `Esc Esc` abort, `Alt+↑/↓` switch agent, `/` autocomplete, `teams`
-and `help` links, team picker with filter). Markdown chat, expandable tool
-lines and reasoning, the working agent's name breathes gently.
 
 ### TUI keys
 

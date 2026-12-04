@@ -2,8 +2,7 @@
 //!
 //! One long-lived `pi --mode rpc` process per agent ([`rpc`]), started lazily
 //! by the [`registry`], with agents defined as TOML files ([`config`]). This
-//! crate is UI-agnostic; the TUI, the web GUI and the mac app are all thin
-//! shells over it.
+//! crate is UI-agnostic; the TUI and the web GUI are thin shells over it.
 
 pub mod avatars;
 pub mod chat;

@@ -3,8 +3,8 @@
 //!
 //! An [`Engine`] owns a [`Registry`], the transcripts, the agent rows and the
 //! parked `delegate` calls, and turns pi events into [`Push`]es a UI renders.
-//! The desktop GUI uses it; the TUI and the web GUI still carry their own
-//! copy of this bookkeeping and can migrate.
+//! The web GUI uses it; the TUI still carries its own copy of this
+//! bookkeeping and can migrate.
 
 use std::{
     collections::{HashMap, VecDeque},
