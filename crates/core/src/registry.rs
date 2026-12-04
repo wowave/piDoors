@@ -14,7 +14,7 @@ use crate::{
     config::{self, AgentDef, LoadedAgent, Source},
     delegate_socket::{self, DelegateReply, Incoming},
     eventlog::EventLog,
-    handoff::{self, Handoff, Round, Tracker},
+    handoff::{self, Handoff, JobKind, Tracker},
     rpc::{RpcClient, RpcEvent, agent_cwd, check_pi_version, pi_args},
 };
 
@@ -60,6 +60,18 @@ pub struct AgentStatus {
     pub avatar: Option<String>,
     /// Photo avatar, when one has been found (`avatars/<agent>.png`).
     pub avatar_image: Option<String>,
+}
+
+/// What a settle completed (see [`Registry::settle`]).
+#[derive(Debug)]
+pub enum Settled {
+    /// A hand-off was answered; `reply` is the target's answer to it.
+    Handoff {
+        result: Result<Handoff>,
+        reply: String,
+    },
+    /// The last take of a round-table arrived; the summary went to `leader`.
+    RoundComplete { leader: String },
 }
 
 /// One agent and its process.
@@ -380,10 +392,23 @@ impl Registry {
         // The user typing `/to` may hand work from any agent; only the
         // agent-initiated tool needs `can_delegate`.
         let allowed = !via_tool || self.can_delegate(from);
-        let h = handoff::create(from, to, task, 1, allowed)?.via_tool(via_tool);
+        // A `delegate` call made while working on a hand-off continues that
+        // chain one level deeper; `/to` from the user always starts at 1.
+        let depth = if via_tool {
+            self.tracker.depth_of(from).map_or(1, |d| d + 1)
+        } else {
+            1
+        };
+        let h = handoff::create(from, to, task, depth, allowed)?.via_tool(via_tool);
+        if via_tool && self.tracker.would_cycle(from, to) {
+            return Err(Error::Handoff(format!(
+                "`{to}` is waiting for a reply from `{from}` (directly or through others); \
+                 handing it work now would deadlock both — answer without it"
+            )));
+        }
         self.log.log(
             "handoff",
-            json!({"id": h.id, "from": from, "to": to, "depth": 1, "task": task}),
+            json!({"id": h.id, "from": from, "to": to, "depth": depth, "task": task}),
         );
         let disposition = self.send_handoff(&h).await?;
         Ok((h, disposition))
@@ -409,64 +434,99 @@ impl Registry {
         };
         let d = parse_disposition(&data, "prompt")?;
         agent.status.running = true;
-        self.tracker.push(h.clone(), !busy);
+        self.tracker.push(h.clone(), message);
         Ok(d)
     }
 
-    /// A run for `agent` settled. If it was answering a hand-off, the final
-    /// `reply` is posted into the sender's session (a hand-off one level
-    /// deeper, so chains stop at the depth limit).
-    pub async fn settle(&mut self, agent: &str, reply: &str) -> Option<Result<Handoff>> {
-        let done = self.tracker.on_settled(agent)?;
-        let reply = reply.trim();
-        if done.via_tool {
-            // The sender's `delegate` tool call is parked on the socket; the
-            // reply is handed to it by the caller and nothing is posted.
-            return Some(Ok(done));
-        }
-        if reply.is_empty() {
-            self.log.log(
-                "handoff_empty_reply",
-                json!({"id": done.id, "from": done.to, "to": done.from}),
-            );
-            return Some(Err(Error::Handoff(format!(
-                "`{}` finished the hand-off with no reply; nothing was sent back to `{}`",
-                done.to, done.from
-            ))));
-        }
-        self.log.log(
-            "handoff_reply",
-            json!({"id": done.id, "from": done.to, "to": done.from, "depth": done.depth + 1, "chars": reply.len()}),
-        );
-        let back = match handoff::create(&done.to, &done.from, reply, done.depth + 1, true) {
-            Ok(h) => h,
-            Err(e) => return Some(Err(e)),
-        };
-        let message = handoff::reply_message(&done, reply);
-        let busy = self.get(&back.to).ok()?.status.running || self.tracker.pending(&back.to) > 0;
-        self.ensure_started(&back.to).await.ok()?;
-        let target = self.get_mut(&back.to).ok()?;
-        let client = target.client.as_ref()?;
-        let sent = if busy {
+    /// Send `message` to `to`: a prompt when it is idle, a follow-up (handled
+    /// in its current run) when it is busy.
+    async fn deliver(&mut self, to: &str, message: &str) -> Result<()> {
+        let busy = self.get(to)?.status.running || self.tracker.pending(to) > 0;
+        self.ensure_started(to).await?;
+        let agent = self.get_mut(to)?;
+        let client = agent.client.as_ref().expect("started");
+        if busy {
             client
                 .request("follow_up", json!({ "message": message }))
-                .await
+                .await?;
         } else {
             client
                 .request(
                     "prompt",
                     json!({ "message": message, "streamingBehavior": "followUp" }),
                 )
-                .await
-        };
-        match sent {
-            Ok(_) => {
-                target.status.running = true;
-                self.tracker.push(back.clone(), !busy);
-                Some(Ok(back))
-            }
-            Err(e) => Some(Err(e)),
+                .await?;
         }
+        agent.status.running = true;
+        Ok(())
+    }
+
+    /// `agent` settled: pi has nothing left to do, so every hand-off and
+    /// round-table question delivered to it so far has been answered (pi
+    /// folds messages that arrive mid-run into the same run). Each job gets
+    /// the agent's answer to its own message; `fallback` (the run's final
+    /// text) is used only if the transcript cannot be read.
+    pub async fn settle(&mut self, agent: &str, fallback: &str) -> Vec<Settled> {
+        if self.tracker.pending(agent) == 0 {
+            return Vec::new();
+        }
+        let messages = self.messages(agent).await;
+        let answers: Vec<Option<String>> = self
+            .tracker
+            .jobs(agent)
+            .iter()
+            .map(|j| match &messages {
+                Ok(m) => handoff::reply_after(m, &j.message),
+                Err(_) => Some(fallback.to_string()),
+            })
+            .collect();
+        let done: Vec<bool> = answers.iter().map(Option::is_some).collect();
+        let jobs = self.tracker.take(agent, &done);
+        let mut out = Vec::new();
+        for (job, reply) in jobs.into_iter().zip(answers.into_iter().flatten()) {
+            match job.kind {
+                JobKind::Handoff(h) => {
+                    let result = self.finish_handoff(h, &reply).await;
+                    out.push(Settled::Handoff { result, reply });
+                }
+                JobKind::Round(id) => {
+                    if let Some(leader) = self.round_reply(id, agent, &reply).await {
+                        out.push(Settled::RoundComplete { leader });
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// A hand-off was answered with `reply`. A `delegate` hand-off is handed
+    /// back to the caller (its tool call is parked on the socket); otherwise
+    /// the reply is posted into the sender's session as a hand-off one level
+    /// deeper, so chains stop at the depth limit.
+    async fn finish_handoff(&mut self, done: Handoff, reply: &str) -> Result<Handoff> {
+        let reply = reply.trim();
+        if done.via_tool {
+            return Ok(done);
+        }
+        if reply.is_empty() {
+            self.log.log(
+                "handoff_empty_reply",
+                json!({"id": done.id, "from": done.to, "to": done.from}),
+            );
+            return Err(Error::Handoff(format!(
+                "`{}` finished the hand-off with no reply; nothing was sent back to `{}`",
+                done.to, done.from
+            )));
+        }
+        self.log.log(
+            "handoff_reply",
+            json!({"id": done.id, "from": done.to, "to": done.from, "depth": done.depth + 1, "chars": reply.len()}),
+        );
+        let back = handoff::create(&done.to, &done.from, reply, done.depth + 1, true)?;
+        let message = handoff::reply_message(&done, reply);
+        self.deliver(&back.to, &message).await?;
+        self.tracker.push(back.clone(), message);
+        Ok(back)
     }
 
     /// Convene a round-table: `leader` puts `topic` to every other agent.
@@ -498,64 +558,24 @@ impl Registry {
             json!({"leader": leader, "members": members, "topic": topic}),
         );
         let message = handoff::Round::message(leader, topic);
+        let id = self.tracker.add_round(leader, topic, members.clone());
         for m in &members {
-            let busy = self.get(m)?.status.running || self.tracker.pending(m) > 0;
-            self.ensure_started(m).await?;
-            let agent = self.get_mut(m)?;
-            let client = agent.client.as_ref().expect("started");
-            let _ = if busy {
-                client
-                    .request("follow_up", json!({ "message": message }))
-                    .await?
-            } else {
-                client
-                    .request(
-                        "prompt",
-                        json!({ "message": message, "streamingBehavior": "followUp" }),
-                    )
-                    .await?
-            };
-            agent.status.running = true;
+            self.deliver(m, &message).await?;
+            self.tracker.push_round(m, id, message.clone());
         }
-        self.tracker.rounds.push(Round {
-            leader: leader.to_string(),
-            topic: topic.trim().to_string(),
-            pending: members.clone(),
-            replies: Vec::new(),
-        });
         Ok(members)
     }
 
-    /// A run for `agent` settled with `reply`: feed any round waiting on it.
-    /// Returns the leader whose round just completed (the summary has been
-    /// queued into their session).
-    pub async fn round_settled(&mut self, agent: &str, reply: &str) -> Option<String> {
-        let leader = self.tracker.round_reply(agent, reply)?;
-        let summary = self.tracker.take_round_summary(&leader)?;
+    /// Record `member`'s take for round `id`. When it was the last one, post
+    /// the summary into the leader's session and return the leader.
+    async fn round_reply(&mut self, id: u64, member: &str, reply: &str) -> Option<String> {
+        let (leader, summary) = self.tracker.round_reply(id, member, reply)?;
         self.log.log(
             "round_complete",
             json!({"leader": leader, "chars": summary.len()}),
         );
-        let busy = self.get(&leader).ok()?.status.running || self.tracker.pending(&leader) > 0;
-        if self.ensure_started(&leader).await.is_err() {
-            return None;
-        }
-        let target = self.get_mut(&leader).ok()?;
-        let client = target.client.as_ref()?;
-        let sent = if busy {
-            client
-                .request("follow_up", json!({ "message": summary }))
-                .await
-        } else {
-            client
-                .request(
-                    "prompt",
-                    json!({ "message": summary, "streamingBehavior": "followUp" }),
-                )
-                .await
-        };
-        if sent.is_ok() {
-            target.status.running = true;
+        if let Err(e) = self.deliver(&leader, &summary).await {
+            tracing::warn!("[{leader}] round-table summary not delivered: {e}");
         }
         Some(leader)
     }
@@ -567,11 +587,6 @@ impl Registry {
             .iter()
             .map(|r| (r.leader.clone(), r.topic.clone(), r.pending.len()))
             .collect()
-    }
-
-    /// A run started for `agent`: the next queued hand-off is now in flight.
-    pub fn note_run_started(&mut self, agent: &str) {
-        self.tracker.on_start(agent);
     }
 
     /// Answer a `delegate` socket request after its hand-off completed.

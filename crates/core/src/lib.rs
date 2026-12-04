@@ -24,5 +24,5 @@ pub mod wizard;
 pub use engine::{Engine, Push, TeamCard};
 pub use error::{Error, Result};
 pub use handoff::Handoff;
-pub use registry::{AgentEvent, AgentStatus, Registry};
+pub use registry::{AgentEvent, AgentStatus, Registry, Settled};
 pub use teams::TeamsFile;

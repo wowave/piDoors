@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use crossterm::event::{Event, EventStream, KeyEventKind};
 use futures_lite::StreamExt;
 use pidoors_core::{
-    AgentEvent, Registry,
+    AgentEvent, Registry, Settled,
     delegate_socket::{DelegateReply, Incoming},
     transcript::{Level, Transcript},
 };
@@ -235,61 +235,50 @@ async fn after_event(
     app: &mut App,
     waiting: &mut HashMap<String, Vec<Incoming>>,
 ) {
-    match ev.event.kind.as_str() {
-        "agent_start" => reg.note_run_started(&ev.agent),
-        "agent_settled" => {
-            let reply = app.take_reply(&ev.agent);
-            if let Some(leader) = reg.round_settled(&ev.agent, &reply).await {
-                app.toast(format!("{leader}: round-table complete"));
-                if let Some(v) = app.views.get_mut(&leader) {
-                    v.transcript.notice(
-                        Level::Info,
-                        "↩ round-table complete — synthesising the team's takes",
-                    );
+    if ev.event.kind == "agent_settled" {
+        let reply = app.take_reply(&ev.agent);
+        for outcome in reg.settle(&ev.agent, &reply).await {
+            match outcome {
+                Settled::RoundComplete { leader } => {
+                    app.toast(format!("{leader}: round-table complete"));
+                    if let Some(v) = app.views.get_mut(&leader) {
+                        v.transcript.notice(
+                            Level::Info,
+                            "↩ round-table complete — synthesising the team's takes",
+                        );
+                    }
                 }
-            }
-            if let Some(outcome) = reg.settle(&ev.agent, &reply).await {
-                match outcome {
-                    Ok(h) if h.via_tool => {
-                        let parked = waiting.get_mut(&h.to).and_then(|v| {
-                            if v.is_empty() {
-                                None
-                            } else {
-                                Some(v.remove(0))
-                            }
-                        });
-                        match parked {
-                            Some(incoming) => {
-                                reg.answer_delegate(incoming, DelegateReply::ok(reply));
-                                app.toast(format!("{} replied to {}", h.to, h.from));
-                            }
-                            None => app.note_error(
-                                &h.from,
-                                format!(
-                                    "{} finished a hand-off but nothing was waiting for it",
-                                    h.to
-                                ),
+                Settled::Handoff {
+                    result: Ok(h),
+                    reply,
+                } if h.via_tool => {
+                    let parked = waiting.get_mut(&h.to).and_then(|v| {
+                        if v.is_empty() {
+                            None
+                        } else {
+                            Some(v.remove(0))
+                        }
+                    });
+                    match parked {
+                        Some(incoming) => {
+                            reg.answer_delegate(incoming, DelegateReply::ok(reply));
+                            app.toast(format!("{} replied to {}", h.to, h.from));
+                        }
+                        None => app.note_error(
+                            &h.from,
+                            format!(
+                                "{} finished a hand-off but nothing was waiting for it",
+                                h.to
                             ),
-                        }
+                        ),
                     }
-                    Ok(h) => app.note_handoff_reply(&h),
-                    Err(e) => {
-                        let msg = format!("{e}");
-                        if let Some(incoming) = waiting.get_mut(&ev.agent).and_then(|v| {
-                            if v.is_empty() {
-                                None
-                            } else {
-                                Some(v.remove(0))
-                            }
-                        }) {
-                            let _ = incoming.answer.send(DelegateReply::err(msg.clone()));
-                        }
-                        app.note_error(&ev.agent, msg);
-                    }
+                }
+                Settled::Handoff { result: Ok(h), .. } => app.note_handoff_reply(&h),
+                Settled::Handoff { result: Err(e), .. } => {
+                    app.note_error(&ev.agent, format!("{e}"))
                 }
             }
         }
-        _ => {}
     }
 }
 

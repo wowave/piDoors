@@ -15,7 +15,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::{
-    AgentEvent, AgentStatus, Error, Registry, Result, avatars,
+    AgentEvent, AgentStatus, Error, Registry, Result, Settled, avatars,
     chat::{Chat, ChatStore},
     command::{self, Parsed},
     config::MAX_HANDOFF_DEPTH,
@@ -425,77 +425,62 @@ impl Engine {
             .and_then(|t| t.last_reply.clone())
             .unwrap_or_default();
 
-        match kind.as_str() {
-            "agent_start" => self.reg.note_run_started(&agent),
-            "agent_settled" => {
-                // Round-table replies first: a member's take goes to the leader
-                // as a message rather than back down a hand-off chain.
-                let round = self.reg.round_settled(&agent, &reply).await;
-                if let Some(leader) = round {
-                    self.notice(
+        if kind == "agent_settled" {
+            if agent == "scout" {
+                if matches!(self.avatars, AvatarsJob::Searching { .. }) {
+                    self.avatars_on_settled(&reply).await;
+                } else {
+                    self.wizard_on_settled(&reply).await;
+                }
+            }
+            for outcome in self.reg.settle(&agent, &reply).await {
+                match outcome {
+                    Settled::RoundComplete { leader } => self.notice(
                         &leader,
                         Level::Info,
                         "↩ round-table complete — synthesising the team's takes",
-                    );
-                }
-                if agent == "scout" {
-                    if matches!(self.avatars, AvatarsJob::Searching { .. }) {
-                        self.avatars_on_settled(&reply).await;
-                    } else {
-                        self.wizard_on_settled(&reply).await;
-                    }
-                }
-                if let Some(outcome) = self.reg.settle(&agent, &reply).await {
-                    match outcome {
-                        Ok(h) if h.via_tool => {
-                            let parked = self.waiting.get_mut(&h.to).and_then(|v| {
-                                if v.is_empty() {
-                                    None
-                                } else {
-                                    Some(v.remove(0))
-                                }
-                            });
-                            match parked {
-                                Some(incoming) => {
-                                    self.reg.answer_delegate(incoming, DelegateReply::ok(reply));
-                                    self.push(Push::Toast {
-                                        text: format!("{} replied to {}", h.to, h.from),
-                                    });
-                                }
-                                None => self.notice(
-                                    &h.from,
-                                    Level::Error,
-                                    format!(
-                                        "{} finished a hand-off but nothing was waiting for it",
-                                        h.to
-                                    ),
+                    ),
+                    Settled::Handoff {
+                        result: Ok(h),
+                        reply,
+                    } if h.via_tool => {
+                        let parked = self.waiting.get_mut(&h.to).and_then(|v| {
+                            if v.is_empty() {
+                                None
+                            } else {
+                                Some(v.remove(0))
+                            }
+                        });
+                        match parked {
+                            Some(incoming) => {
+                                self.reg.answer_delegate(incoming, DelegateReply::ok(reply));
+                                self.push(Push::Toast {
+                                    text: format!("{} replied to {}", h.to, h.from),
+                                });
+                            }
+                            None => self.notice(
+                                &h.from,
+                                Level::Error,
+                                format!(
+                                    "{} finished a hand-off but nothing was waiting for it",
+                                    h.to
                                 ),
-                            }
-                        }
-                        Ok(h) => self.notice(
-                            &h.to,
-                            Level::Info,
-                            format!(
-                                "↩ reply from {} arrived in this chat ({}/{MAX_HANDOFF_DEPTH})",
-                                h.from, h.depth
                             ),
-                        ),
-                        Err(e) => {
-                            if let Some(incoming) = self.waiting.get_mut(&agent).and_then(|v| {
-                                if v.is_empty() {
-                                    None
-                                } else {
-                                    Some(v.remove(0))
-                                }
-                            }) {
-                                let _ = incoming.answer.send(DelegateReply::err(e.to_string()));
-                            }
-                            self.notice(&agent, Level::Error, e.to_string());
                         }
+                    }
+                    Settled::Handoff { result: Ok(h), .. } => self.notice(
+                        &h.to,
+                        Level::Info,
+                        format!(
+                            "↩ reply from {} arrived in this chat ({}/{MAX_HANDOFF_DEPTH})",
+                            h.from, h.depth
+                        ),
+                    ),
+                    Settled::Handoff { result: Err(e), .. } => {
+                        self.notice(&agent, Level::Error, e.to_string())
                     }
                 }
             }
-            _ => {}
         }
         self.publish();
         self.push(Push::Agent { agent, event: kind });
