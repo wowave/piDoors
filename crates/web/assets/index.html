@@ -17,9 +17,9 @@
     </header>
     <ul id="agents" aria-label="Agents"></ul>
     <footer class="sidebar-footer">
-      <button id="btn-chats" class="link" title="/chats">chats</button>
-      <button id="btn-teams" class="link" title="/team">teams</button>
-      <button id="btn-help" class="link" title="/help (Ctrl+K)">help</button>
+      <button id="btn-chats" class="link" title="/chats">Chats</button>
+      <button id="btn-teams" class="link" title="/team">Teams</button>
+      <button id="btn-help" class="link" title="/help (Ctrl+K)">Help</button>
       <span class="muted" id="counts"></span>
     </footer>
   </aside>
@@ -40,14 +40,15 @@
     <div id="suggest" class="hidden" role="listbox"></div>
     <form id="composer">
       <span id="prompt-label" class="prompt-label"></span>
-      <textarea id="input" rows="1" placeholder="Message — Enter to send, Shift+Enter for a new line, /help" autocomplete="off" spellcheck="false"></textarea>
+      <textarea id="input" rows="1" placeholder="Write a message, or / for commands" autocomplete="off" spellcheck="false"></textarea>
+      <button id="send" type="submit" class="primary">Send</button>
     </form>
     <footer id="statusbar" class="muted"></footer>
   </main>
 </div>
 
 <dialog id="help">
-  <header><h2>pidoors</h2><button id="help-close" class="link">close · Esc</button></header>
+  <header><h2>Keys and commands</h2><button id="help-close" class="link">Close</button></header>
   <pre id="help-text"></pre>
 </dialog>
 
@@ -62,10 +63,10 @@
       <h2>Chats</h2>
       <p class="muted small">Each chat is one conversation with the team — every agent's session in it. Pick one to continue it, or start fresh.</p>
     </div>
-    <button id="chats-close" class="link">close · Esc</button>
+    <button id="chats-close" class="link">Close</button>
   </header>
   <div class="toolbar">
-    <button id="btn-new-chat" class="primary">New chat</button>
+    <button id="btn-new-chat" class="primary" autofocus>New chat</button>
     <span class="muted small">The current chat is saved automatically as you talk.</span>
   </div>
   <ul id="chat-list"></ul>
@@ -77,7 +78,7 @@
       <h2>New team</h2>
       <p class="muted small">Name a team from a film, series, book or game. pidoors searches the web to identify it, you confirm, then it researches every member and adds the team to the menu.</p>
     </div>
-    <button id="wizard-close" class="link">close</button>
+    <button id="wizard-close" class="link">Close</button>
   </header>
   <div id="wizard-body"></div>
 </dialog>
@@ -88,12 +89,12 @@
       <h2>Preset teams</h2>
       <p class="muted small">Pick a crew. Loading writes one agent per character into <code>.agents/</code> in this project and replaces the team currently loaded. Generic <code>worker</code>/<code>reviewer</code> step aside until <code>/team off</code>.</p>
     </div>
-    <button id="teams-close" class="link">close · Esc</button>
+    <button id="teams-close" class="link">Close</button>
   </header>
   <div class="toolbar">
     <button id="btn-wizard" class="primary">New team…</button>
     <button id="btn-avatars" class="secondary" title="Search the web for a portrait photo of each character of the loaded team">Find real avatars</button>
-    <input id="team-filter" placeholder="Filter by title, character, role or source…" autocomplete="off">
+    <input id="team-filter" autofocus placeholder="Filter by title, character, role or source…" autocomplete="off">
     <span id="team-filter-count" class="muted small"></span>
   </div>
   <div id="team-grid"></div>

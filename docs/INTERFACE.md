@@ -19,9 +19,9 @@ dialogs over the same window.
 
 1. **Two panes, always.** The agent list never scrolls with the chat; the
    composer never moves. Each region scrolls on its own.
-2. **Quiet chrome, loud state.** Borders are faint; the only saturated
-   colours are the accent (active, running, links, user lines), amber
-   (unread, warnings) and red (errors).
+2. **Greys for the interface, colour for events.** Everything is neutral
+   grey. Colour appears only when something happened: green while an agent
+   works, amber for a warning, red for an error.
 3. **Everything is a block.** A conversation is a vertical list of blocks —
    user line, assistant Markdown, thinking, tool call, notice — each with one
    visual grammar.
@@ -34,98 +34,102 @@ dialogs over the same window.
 
 Follows the system light/dark setting. Both palettes:
 
-| Token | Dark | Light | Used for |
+| Token | Light | Dark | Used for |
 |---|---|---|---|
-| `--bg` | `#0f1115` | `#ffffff` | chat background, dialogs |
-| `--bg-alt` | `#151922` | `#f6f7f9` | sidebar, composer, menus |
-| `--fg` | `#d7dbe2` | `#1f2328` | primary text |
-| `--muted` | `#7d8594` | `#656d76` | secondary text, meta, thinking |
-| `--dim` | `#4b5563` | `#9aa1a9` | hints, footer |
-| `--accent` | `#22d3ee` | `#0969da` | selection, running state, links, user lines, prompt label, primary buttons |
-| `--user` | = accent | = accent | user messages |
-| `--border` | `#232833` | `#d8dee4` | 1 px separators |
-| `--sel` | `#1b2230` | `#eaeef2` | hover / selected background (8 px radius) |
-| `--warn` | `#fbbf24` | `#b45309` | unread dot, warnings, toasts |
-| `--error` | `#f87171` | `#cf222e` | errors, failed tools |
-| `--tool` | `#a3aed6` | `#4b5563` | tool-call line |
-| `--code-bg` | `#0b0d11` | `#f3f4f6` | inline code, code blocks, tool output |
+| `--bg` | `#ffffff` | `#171716` | chat background, composer, dialogs |
+| `--surface` | `#f6f6f4` | `#1f1f1d` | sidebar, user messages, code, tool output |
+| `--fg` | `#1b1b19` | `#e9e9e4` | primary text, primary buttons, unread dot |
+| `--muted` | `#6b6b66` | `#9a9a93` | secondary text, meta, thinking, tool lines |
+| `--faint` | `#a3a39d` | `#62625d` | hints, placeholders, status bar |
+| `--line` | `#e4e4e0` | `#2d2d2a` | 1 px separators and borders |
+| `--sel` | `#ebebe7` | `#2b2b28` | hover / selected background |
+| `--signal` | `#1a7f4f` | `#4fbf8b` | an agent or a tool is working |
+| `--warn` | `#9a6700` | `#d9a441` | warning notices |
+| `--error` | `#c0392b` | `#ef6b5e` | errors, failed tools |
 
-- **Type**: system UI stack (`-apple-system, BlinkMacSystemFont, Inter, Segoe UI, Roboto`), 15 px / 1.5. Monospace: `ui-monospace, SFMono-Regular, Menlo`, 0.92 em, for code and tool lines. Headers 15–16 px semibold; meta 12–13 px.
-- **Radius**: 6 px (code, chips), 7–8 px (list items, menu items), 10 px (composer), 12 px (dialogs).
-- **Spacing**: 4 / 6 / 8 / 10 / 12 / 14 / 16 / 20 px scale. Sidebar 260 px. Content column max 860 px. Composer margin 20 px; chat padding 16 / 20 / 8.
-- **Motion**: running indicator pulses 1.4 s (opacity 1 → 0.35); streaming cursor blinks 0.9 s steps(2). Chat auto-scroll uses smooth behaviour. Nothing else animates.
-- **Icons**: text glyphs only — `▸` running agent / user line, `●` unread, `⟳` running (header), `⏳` tool running, `✅` ok, `❌` error, `⏭️` skipped, `∙` thinking, `▌` streaming cursor.
+- **Type**: system UI stack (`ui-sans-serif, system-ui`), 15 px / 1.55. Monospace `ui-monospace, SFMono-Regular, Menlo` for code and tool lines. Agent names 14–15 px semibold; meta 12 px; working-out lines 13 px.
+- **Radius**: 4–6 px (code, chips, buttons, list items), 8 px (user messages, cards, menus), 10 px (composer, dialogs).
+- **Spacing**: sidebar 248 px. Content column max 760 px, shared by the chat, the composer and the status bar. Chat padding 24 px.
+- **Motion**: the working dot pulses 1.6 s (opacity 1 → 0.3); off with reduced motion. Nothing else animates.
+- **Marks**: text only. Tool lines start with `…` working, `✓` done, `✕` failed, `–` skipped. `▌` is the streaming cursor. Status is shown by dots, not glyphs.
+- **Links** are the text colour, underlined. **Focus** is a 2 px outline in the text colour.
 
 ## 4. Layout — the main window
 
 ```
-┌ 260 ─────────────────┬──────────────────────────────────────────────────────┐
-│ pidoors   pi 1.6.0    │  agent-name   ⟳ running ······ glm-5.4 · 1.6k tokens · 1% ctx │
-│                      │──────────────────────────────────────────────────────│
-│ ▸ axe          ⟳     │  ▸ message from the user                              │
-│   glm-5.4 ·1.7k      │                                                       │
-│   dollar-bill  ●     │    assistant Markdown … ▌                              │
-│   glm-5.4            │                                                       │
-│   mafee              │  ∙ thinking: first line … · 14 thoughts, click to expand│
-│   glm-5.4            │  ✅ mcp__keenable__search_web_pages query="…"  — 1.2 s │
-│   …                  │  ┆ ↩ reply from taylor-mason arrived in this chat (2/3)│
+┌ 248 ─────────────────┬──────────────────────────────────────────────────────┐
+│ piDoors  pi 1.8.0    │ (o) agent-name                 ● Working  glm-5.4 · 1,700 tokens │
+│                      │     Team title / Chat title                           │
+│ (o) axe            ● │──────────────────────────────────────────────────────│
+│     glm-5.4 · 1.7k   │  ┌ message from the user ───────────────────────┐    │
+│ (o) dollar-bill    ● │  └──────────────────────────────────────────────┘    │
+│     glm-5.4          │      Thinking first line …                            │
+│ (o) mafee            │      ✓ search_web_pages query="…"  1.2 s              │
+│     glm-5.4          │  (o) assistant Markdown … ▌                           │
+│   …                  │      │ ↩ reply from taylor-mason arrived (2/3)        │
 │                      │                                                       │
-│ teams  help   8 agents · 3 started · 1 running                          │
-│                      │──────────────────────────────────────────────────────│
-│                      │  axe ›  Message — Enter to send, Shift+Enter …        │
-│                      │              Enter send · Ctrl+Enter steer · Esc Esc abort · … │
+│ Chats  Teams  Help   │  ┌ To axe  Write a message, or / for commands  [Send]┐│
+│ 8 agents, 1 working  │  Enter sends. Shift+Enter adds a line. …              │
 └──────────────────────┴──────────────────────────────────────────────────────┘
 ```
 
-Grid: two columns `260px 1fr`, height = viewport; `overflow: hidden` on
-body. Main column is a flex column: header (auto) · chat (1, scrolls) ·
-toast (auto, usually hidden) · composer (auto) · status bar (auto).
+Grid: two columns `248px 1fr`, height = viewport; `overflow: hidden` on
+body. Main column is a flex column: header · chat (scrolls) · composer ·
+status bar. Below 720 px wide the sidebar shrinks to a 60 px strip of avatars.
 
 ### 4.1 Sidebar (left pane)
-- **Brand row**: `pidoors` (700 weight) + `pi <version>` muted, 12 px, padding 12/14/8.
-- **Agent list** (`<ul>`), scrolls independently. Each item is a 2-row grid, padding 7/8, radius 8, 2 px between items:
-  - row 1: **name** (600 weight, ellipsis) + **badge** right-aligned: `●` amber (unread) takes precedence over `⟳` accent pulsing (running); empty otherwise.
-  - row 2 (meta, 12 px muted): model short name (`glm-5.4`, `default` if unknown) and `·1.7k` token count once known.
-  - states: default · hover (`--sel`) · selected (`--sel` + 1 px `--border` outline).
-- **Sidebar footer** (border-top): text links `teams`, `help` (accent), right-aligned muted count `8 agents · 3 started · 1 running`.
+- **Brand row**: `piDoors` (semibold) + `pi <version>` faint, 12 px.
+- **Agent list** (`<ul>`), scrolls independently. Each item: 28 px avatar, then two lines, then a status dot.
+  - line 1: **name** (14 px, ellipsis).
+  - line 2 (12 px muted): model short name (`glm-5.4`, `default` if unknown) and `· 1.7k` token count once known.
+  - **status dot** (8 px, right): solid `--fg` when the agent has unread output (takes precedence), pulsing `--signal` while it works, nothing otherwise.
+  - states: default · hover and selected both `--sel`.
+- **Avatars**: the stored photo when there is one, else the agent's emoji (or initials) on a grey disc.
+- **Sidebar footer** (border-top): text buttons `Chats`, `Teams`, `Help` (muted, text colour on hover); below them a faint count `8 agents, 1 working` (`…, 3 started` when none is working).
 
 ### 4.2 Chat header
-One row, padding 10/20, border-bottom: **agent name** (h1, 16 px/700) · **state** (`⟳ running` in accent with pulse · `idle` · `not started`, muted) · spacer · **usage** (tabular numerals): `glm-5.4 · 1,700 tokens · 1% ctx · $0.002`; `· fresh` before the first message.
+One block, padding 10/24, border-bottom. Left: 34 px avatar, **agent name** (15 px semibold), and under it one muted 12 px line `Team title / Chat title` (hover either for details: the team's mission and how it works; when the chat started). Right: **state** (`Working` in `--signal` with a pulsing dot · `Idle` · `Not started`) and **usage** in tabular numerals: `glm-5.4 · 1,700 tokens · 1% ctx · $0.002`; `· fresh` before the first message.
 
 ### 4.3 Chat (scroll area)
-Centred column, max 860 px. Blocks, 14 px apart. Follow behaviour: sticks to
-the bottom unless the user scrolled up (≥ 40 px from the end); scrolling back
-to the bottom re-engages following.
+Centred column, max 760 px. Follow behaviour: sticks to the bottom unless the
+user scrolled up (≥ 40 px from the end); scrolling back to the bottom
+re-engages following. An empty chat says `No messages yet. Write below to start.`
 
 | Block | Visual |
 |---|---|
-| **User** | grid `22px 1fr`; `▸` in accent; text in accent, `pre-wrap`. |
-| **Assistant** | Markdown (`marked`, GFM + line breaks): paragraphs 0.7 em apart; code 1 px border, `--code-bg`, radius 6, 10/12 padding; headings 1.1 em; links accent; tables with `--border`; blockquotes 3 px left border, muted. While streaming the block carries a pulsing `▌` after the text. |
-| **Thinking** | one block per run, muted, italic, 28 px left pad, `∙ thinking: ` prefix (upright). Shows the first non-empty line (≤ 160 chars) and, when more, `· N thoughts, click to expand`. Expanded: a `--border` left-ruled pre-wrap body, max-height 360 px, scrollable. |
-| **Tool call** | monospace 13 px, 28 px left pad, colour `--tool`: `⏳/✅/❌/⏭️ name args` then ` — duration` muted (`12 ms`, `1.2 s`, `2m 05s`). Running → accent; error → red. Args summarised: up to three scalar `key=value` pairs, strings quoted and cut at 60 chars. Click toggles the output: `--code-bg` panel, 44 px indent, pre-wrap, max-height 360 px. |
-| **Notice** | system line, 12 px left pad + 2 px left rule. **Info** accent; **warning** amber; **error** red. Texts: `→ handed to reviewer (1/3): …`, `← task from worker (1/3): …`, `↩ reply from reviewer arrived in this chat (2/3)`, `hand-off chain too deep (limit 3); not sending`, `pi asked for input; cancelled`, `resumed your last session in this project (/new for a fresh one)`. |
+| **User** | a `--surface` panel with a 1 px border, 8 px radius, padding 10/14, `pre-wrap`. Starts a new exchange, so it has 24 px above it. |
+| **Assistant** | 28 px avatar + Markdown (`marked`, GFM + line breaks, sanitised to an allowlist): code on `--surface` with a border; headings 1–1.2 em semibold; underlined links; tables with row rules only; blockquotes 2 px left rule, muted. While streaming the block carries a steady `▌` after the text. |
+| **Thinking** | one block per run, 13 px muted, indented 40 px so it lines up with the assistant text. One line: faint `Thinking` then the first non-empty line (≤ 160 chars, ellipsis). Click to expand into a `--surface` panel, max-height 360 px, scrollable. |
+| **Tool call** | monospace 12.5 px, same indent: mark, **name** in the text colour, muted args, faint duration (`12 ms`, `1.2 s`, `2m 05s`). Working → mark in `--signal`; failed → whole line red. Args summarised: up to three scalar `key=value` pairs, strings quoted and cut at 60 chars. Click toggles the output panel (as for thinking). |
+| **Notice** | system line, 13 px, same indent, 2 px left rule. **Info** muted; **warning** amber; **error** red. Texts: `→ handed to reviewer (1/3): …`, `← task from worker (1/3): …`, `↩ reply from reviewer arrived in this chat (2/3)`, `hand-off chain too deep (limit 3); not sending`, `pi asked for input; cancelled`, `resumed your last session in this project (/new for a fresh one)`. |
 
 ### 4.4 Composer
-A bordered field (10 px radius, `--bg-alt`, 1 px `--border`; border turns
-accent on focus), padding 10/12, 6 px above/below: **prompt label** `axe ›`
-(accent, 600) + auto-growing `textarea` (1–200 px). Placeholder: `Message —
-Enter to send, Shift+Enter for a new line, /help`. Focus jumps to it when you
-start typing anywhere outside a dialog.
+A bordered field (10 px radius, `--bg`, 1 px `--line`; border darkens on
+focus), as wide as the chat column: muted label `To axe` + auto-growing
+`textarea` (1–200 px) + a **Send** button. Placeholder: `Write a message, or /
+for commands`. The button is disabled while the field is empty; while the
+agent is working and the field is empty it becomes **Stop** and aborts the
+run at once. Focus jumps to the field when you start typing anywhere outside
+a dialog.
 
 ### 4.5 Status bar
-12 px, `--dim`, right-aligned, 0/20/8 padding: `Enter send · Ctrl+Enter steer ·
-Esc Esc abort · Alt+↑/↓ agents · Tab unread · /help`.
+11.5 px, `--faint`, under the composer and aligned with it: `Enter sends.
+Shift+Enter adds a line. Ctrl+Enter redirects a working agent. Esc twice stops
+it. Ctrl+K for commands.`
 
 ### 4.6 Toast
-Amber 13 px line centred above the composer for 4 s. Used for confirmations
-(`handed to reviewer`, `reloaded agent definitions`, `loaded team the_crows: …`)
-and the abort double-press hint (`press Esc again to abort`).
+A small dark pill (text colour as background) floating above the composer for
+4 s. Used for confirmations (`handed to reviewer`, `reloaded agent
+definitions`, `loaded team the_crows: …`) and the stop double-press hint
+(`press Esc again to abort`).
 
 ## 5. Dialogs
 
-All are native `<dialog>`s: `--bg`, 1 px `--border`, 12 px radius, padding
-14/18, width `min(720px, 92vw)`, soft shadow, dim backdrop (`rgba(0,0,0,.45)`).
-Header = h2 (15 px) + a `close · Esc` text link on the right. Esc closes.
+All are native `<dialog>`s: `--bg`, 1 px `--line`, 10 px radius, padding
+18/20, width `min(720px, 92vw)`, soft shadow, dim backdrop (`rgba(0,0,0,.35)`).
+Header = h2 (16 px) + a `Close` text button on the right. Esc closes. Primary
+buttons are the text colour with the background colour as text; secondary
+buttons are outlined.
 
 ### 5.1 Help — `/help`, `help` link, `Ctrl+K` → Help
 Two plain-text sections in `<pre>` (muted, pre-wrap):
@@ -152,28 +156,33 @@ commands
 
 ### 5.2 Command palette — `Ctrl+K`
 Compact dialog (`min(560px, 92vw)`, padding 10): a borderless input
-(`Type a command… (Esc to close)`) over a list of rows `command (accent,
-monospace, 70 px) · description (muted)`; first row active, hover `--sel`.
+(`Type a command… (Esc to close)`) over a list of rows `command (monospace,
+70 px) · description (muted)`; first row active, hover `--sel`.
 Filter as you type; `Enter` runs the first match's text into the composer;
 click fills it.
 
-### 5.3 Teams — `teams` link, `/team`
-Dialog with an intro line (`Loading a team writes its agents into .agents/ in
-this project and replaces the team currently loaded.`) and a list of 10 rows:
-**id** (600) · `Title · N agents, led by Leader` (muted) · right-aligned
-`● loaded` in amber for the current one. Click loads the team (toast
-`loaded team <id>: a, b, c`, the sidebar refreshes, the page resets to the
-first agent).
+### 5.3 Teams — `Teams` button, `/team`
+Wide dialog (`min(1120px, 94vw)`). Toolbar: **New team…** (primary, opens the
+team wizard), **Find real avatars** (secondary), a filter field and a count
+(`13 of 13 teams`). Below, a grid of cards (min 330 px), one per team:
+**title** + `N agents` (and a dark `Loaded` tag on the current one, whose card
+has a text-colour border) · source line (`tv series, 2004–2012, David Shore`)
+· the mission · one chip per member (avatar, **name**, muted role; the
+leader's chip has a darker border; hover for the real name and archetype) ·
+`About the team` (expands setting, leadership, dynamics) · a **Load team**
+button (`Restart team` on the loaded one) and the team id. Loading shows a
+toast `loaded team <id>: a, b, c`, refreshes the sidebar and resets the page
+to the first agent.
 
 ### 5.4 Autocomplete menu (inline, in the composer)
 Not a dialog: a floating list anchored above the composer (left/right 20 px,
-max 860 px, bottom 86 px; `--bg-alt`, border, 10 px radius, shadow, max-height
+max 760 px; `--bg`, border, 8 px radius, shadow, max-height
 320 px). Appears while the caret is on a `/` word:
 - typing `/x` → matching commands, two columns `command · description`;
 - after `/to ` → agent names, description `hand a task to <name>` (`(busy: queued)` when running);
 - after `/team ` → team ids, description `load this preset team`.
-Rows: 150 px accent monospace command + muted description, hover/active
-`--sel`. Footer hint 12 px `--dim`: `↑/↓ choose · Tab or Enter accept · Esc
+Rows: 150 px monospace command + muted description, hover/active
+`--sel`. Footer hint 12 px `--faint`: `↑/↓ choose · Tab or Enter accept · Esc
 close`. Accepting fills the composer with `command ` and closes it. While
 open, `Enter` accepts instead of sending.
 
@@ -181,11 +190,11 @@ open, `Enter` accepts instead of sending.
 
 | Situation | What changes |
 |---|---|
-| Agent starts a run | sidebar badge `⟳` (pulse), header `⟳ running`, user line appears at once, assistant text streams with `▌`. |
-| Agent finishes | badge/header go idle; if it is not the selected agent its badge becomes `●` amber; `Tab` jumps to it and clears it. |
+| Agent starts a run | sidebar dot pulses green, header says `Working`, the composer button offers `Stop`, the user message appears at once, assistant text streams with `▌`. |
+| Agent finishes | dot and header go idle; if it is not the selected agent its dot turns solid (unread); `Tab` jumps to it and clears it. |
 | Hand-off sent (`/to`, or a leader's `delegate` tool) | sender: `→ handed to …` notice; target: `← task from …` notice and the task as a user line; target starts running. |
 | Hand-off reply arrives | sender's chat gets a user line `[reply from … · 2/3] …` with a `↩ …` notice. At depth 3 the next hop is refused with an error notice. |
-| Tool running / done / failed | `⏳` accent → `✅` muted / `❌` red, with duration. |
+| Tool running / done / failed | `…` green → `✓` muted / `✕` red, with duration. |
 | Follow-up queued (agent busy) | nothing visible until the run starts; the message is shown immediately as a user line. |
 | Abort | first `Esc` → toast `press Esc again to abort`; second within 3 s → run stops. |
 | Session resumed on open | the chat shows the previous conversation with an info notice `resumed your last session …`; `/new` clears it. |

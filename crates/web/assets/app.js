@@ -5,7 +5,7 @@
   const el = {
     agents: $("#agents"), chat: $("#chat"), name: $("#chat-name"), state: $("#chat-state"),
     usage: $("#chat-usage"), teamInfo: $("#team-info"), input: $("#input"), prompt: $("#prompt-label"), toast: $("#toast"),
-    status: $("#statusbar"), counts: $("#counts"), version: $("#pi-version"),
+    status: $("#statusbar"), send: $("#send"), counts: $("#counts"), version: $("#pi-version"),
     help: $("#help"), helpText: $("#help-text"), palette: $("#palette"), paletteInput: $("#palette-input"),
     paletteList: $("#palette-list"), chats: $("#chats"), chatList: $("#chat-list"), chatTitle: $("#chat-title"), teams: $("#teams"), teamGrid: $("#team-grid"), wizard: $("#wizard"), wizardBody: $("#wizard-body"), teamFilter: $("#team-filter"), teamFilterCount: $("#team-filter-count"), suggest: $("#suggest"),
   };
@@ -54,8 +54,8 @@
     const t = state.team;
     if (!t) { el.teamInfo.classList.add("hidden"); el.teamInfo.textContent = ""; return; }
     el.teamInfo.classList.remove("hidden");
-    el.teamInfo.innerHTML = `<b>${escapeHtml(t.title)}</b> · team ${escapeHtml(t.id)} · ${Array.isArray(t.members) ? t.members.length + 1 : t.members} agents led by ${escapeHtml(t.leader_alias || t.leader)}${t.leader_alias && t.leader !== t.leader_alias ? ` (${escapeHtml(t.leader)})` : ""} — ${escapeHtml(t.mission)}`;
-    el.teamInfo.title = [t.kind && `${t.kind}${t.years ? `, ${t.years}` : ""}`, t.creators, t.setting, "", "How the team works: " + t.dynamics].filter(Boolean).join("\n");
+    el.teamInfo.textContent = t.title;
+    el.teamInfo.title = [`Team ${t.id}, led by ${t.leader_alias || t.leader}`, t.mission, t.kind && `${t.kind}${t.years ? `, ${t.years}` : ""}`, t.creators, t.setting, "", "How the team works: " + t.dynamics].filter(Boolean).join("\n");
   }
 
   // ------------------------------------------------------------- team wizard
@@ -131,7 +131,8 @@
     const c = state.chat;
     if (!c) { el.chatTitle.classList.add("hidden"); return; }
     el.chatTitle.classList.remove("hidden");
-    el.chatTitle.innerHTML = `chat <b>${escapeHtml(c.title || "(new chat)")}</b> · ${c.date}${c.agents?.length ? ` · ${c.agents.length} agent${c.agents.length > 1 ? "s" : ""}` : ""}`;
+    el.chatTitle.textContent = c.title || "New chat";
+    el.chatTitle.title = `Chat started ${c.date}${c.agents?.length ? `, ${c.agents.length} agent${c.agents.length > 1 ? "s" : ""} so far` : ""}`;
   }
 
   async function openChats() {
@@ -201,7 +202,7 @@
     if (!el.avatarSlot) { el.avatarSlot = document.createElement("span"); el.avatarSlot.id = "chat-avatar"; el.name.parentNode.insertBefore(el.avatarSlot, el.name); }
     const cur = el.avatarSlot.firstChild;
     if (!cur || cur.dataset.name !== a.name) { el.avatarSlot.replaceChildren(avatarEl(a, 40)); el.avatarSlot.firstChild.dataset.name = a.name; }
-    const stateText = a.running ? "⟳ running" : a.started ? "idle" : "not started";
+    const stateText = a.running ? "Working" : a.started ? "Idle" : "Not started";
     if (el.state.textContent !== stateText) el.state.textContent = stateText;
     const stateCls = a.running ? "running" : "muted";
     if (el.state.className !== stateCls) el.state.className = stateCls;
@@ -212,15 +213,16 @@
     } else usage += " · fresh";
     if (a.cost_usd > 0) usage += ` · $${a.cost_usd.toFixed(3)}`;
     el.usage.textContent = usage;
-    el.prompt.textContent = `${a.name} ›`;
+    el.prompt.textContent = `To ${a.name}`;
+    renderSend();
     document.title = `${a.name} · pidoors`;
   }
 
   function renderCounts() {
     const running = state.agents.filter((a) => a.running).length;
     const started = state.agents.filter((a) => a.started).length;
-    el.counts.textContent = `${state.agents.length} agents · ${started} started · ${running} running`;
-    el.status.textContent = "Enter send · Ctrl+Enter steer · Esc Esc abort · Alt+↑/↓ agents · Tab unread · /help";
+    el.counts.textContent = `${state.agents.length} agents, ${running ? `${running} working` : `${started} started`}`;
+    el.status.textContent = "Enter sends. Shift+Enter adds a line. Ctrl+Enter redirects a working agent. Esc twice stops it. Ctrl+K for commands.";
   }
 
   async function select(name) {
@@ -339,7 +341,7 @@
       case "thinking": {
         const lines = b.text.split("\n").filter((l) => l.trim()).length;
         const head = document.createElement("span"); head.className = "head";
-        head.textContent = `${firstLine(b.text).slice(0, 160)}${lines > 1 ? `  · ${lines} thoughts, click to expand` : ""}`;
+        head.textContent = firstLine(b.text).slice(0, 160); head.title = lines > 1 ? `${lines} lines. Click to expand.` : "";
         const body = document.createElement("div"); body.className = "body"; body.textContent = b.text;
         d.append(head, body);
         head.onclick = () => d.classList.toggle("expanded");
@@ -352,9 +354,9 @@
         if (b.status === "running") d.classList.add("running");
         if (b.status === "error") d.classList.add("error");
         const head = document.createElement("div"); head.className = "head";
-        const glyph = { running: "⏳", ok: "✅", error: "❌", skipped: "⏭️" }[b.status] || "•";
-        head.innerHTML = `${glyph} ${escapeHtml(b.name)} <span class="args">${escapeHtml(b.args)}</span>` +
-          (b.duration_ms != null ? ` <span class="dur">— ${fmtDuration(b.duration_ms)}</span>` : "");
+        const mark = { running: "…", ok: "✓", error: "✕", skipped: "–" }[b.status] || "·";
+        head.innerHTML = `<span class="mark">${mark}</span><span class="tname">${escapeHtml(b.name)}</span> <span class="args">${escapeHtml(b.args)}</span>` +
+          (b.duration_ms != null ? ` <span class="dur">${fmtDuration(b.duration_ms)}</span>` : "");
         head.onclick = () => { d.classList.toggle("expanded"); };
         const body = document.createElement("div"); body.className = "body"; body.textContent = b.result || "(no output)";
         d.append(head, body); break;
@@ -370,8 +372,9 @@
    *  colour pair derived from its name, so it is stable and needs no network. */
   function avatarUri(name, emoji) {
     let h = 0; for (const c of name) h = (h * 31 + c.codePointAt(0)) >>> 0;
-    const hue = h % 360, hue2 = (hue + 40) % 360;
-    const bg1 = `hsl(${hue} 42% 28%)`, bg2 = `hsl(${hue2} 48% 16%)`;
+    // Greys only, a slightly different shade per agent.
+    const l = 26 + (h % 5) * 4;
+    const bg1 = `hsl(60 3% ${l + 8}%)`, bg2 = `hsl(60 3% ${l}%)`;
     const text = emoji && emoji.trim() ? `<text x="64" y="66" font-size="70" text-anchor="middle" dominant-baseline="central">${emoji}</text>`
       : `<text x="64" y="68" font-size="44" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#fff" font-family="-apple-system,Segoe UI,Roboto,sans-serif">${escapeHtml(initials(name))}</text>`;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><defs><radialGradient id="g" cx="30%" cy="25%"><stop offset="0" stop-color="${bg1}"/><stop offset="1" stop-color="${bg2}"/></radialGradient></defs><rect width="128" height="128" fill="url(#g)"/>${text}</svg>`;
@@ -417,6 +420,15 @@
   }
 
 
+  /** The composer button sends; with nothing typed while the agent works, it stops the agent. */
+  function renderSend() {
+    const a = current();
+    const stop = !!(a && a.running && !el.input.value.trim());
+    el.send.textContent = stop ? "Stop" : "Send";
+    el.send.classList.toggle("stop", stop);
+    el.send.disabled = !a || (!stop && !el.input.value.trim());
+  }
+
   let toastTimer;
   function toast(text) {
     el.toast.textContent = text; el.toast.classList.remove("hidden");
@@ -459,16 +471,16 @@
     const hay = [t.id, t.title, t.kind, t.years, t.creators, t.leader, t.leader_alias, ...t.members.flatMap((m) => [m.name, m.alias, m.role])].join(" ").toLowerCase();
     card.dataset.text = hay;
     const head = document.createElement("header");
-    head.innerHTML = `<h3>${escapeHtml(t.title)}</h3><span class="badge">${t.count} agents</span>${t.loaded ? '<span class="badge loaded-badge">● loaded</span>' : ""}`;
+    head.innerHTML = `<h3>${escapeHtml(t.title)}</h3><span class="badge">${t.count} agents</span>${t.loaded ? '<span class="badge loaded-badge">Loaded</span>' : ""}`;
     const src = document.createElement("div"); src.className = "source muted";
-    src.textContent = [t.kind, t.years].filter(Boolean).join(" · ") + (t.creators ? ` — ${t.creators}` : "");
+    src.textContent = [(t.kind || "").replace(/_/g, " "), t.years, t.creators].filter(Boolean).join(", ");
     const mission = document.createElement("p"); mission.className = "mission"; mission.textContent = t.mission || t.setting;
     const people = document.createElement("div"); people.className = "people";
     const chip = (display, realName, role, archetype, isLeader, avatar) => {
       const c = document.createElement("span"); c.className = "chip" + (isLeader ? " leader" : "");
-      c.innerHTML = `<b>${escapeHtml(display)}</b>${realName && realName !== display ? ` <span class="muted">${escapeHtml(realName)}</span>` : ""}<br><span class="role">${escapeHtml(role)}</span>`;
+      c.innerHTML = `<span><b>${escapeHtml(display)}</b> <span class="role">${escapeHtml(role)}</span></span>`;
       if (avatar) c.prepend(avatarEl({ name: realName || display, avatar }, 22));
-      c.title = archetype || "";
+      c.title = [realName && realName !== display ? realName : "", archetype].filter(Boolean).join("\n");
       return c;
     };
     people.appendChild(chip(t.leader_alias || t.leader, t.leader_alias ? t.leader : "", "leader", "", true, t.leader_avatar));
@@ -480,8 +492,8 @@
       ${t.dynamics ? `<p><b>Dynamics.</b> ${escapeHtml(t.dynamics)}</p>` : ""}
       ${t.notes ? `<p class="muted"><b>Good for.</b> ${escapeHtml(t.notes)}</p>` : ""}`;
     const foot = document.createElement("footer");
-    const btn = document.createElement("button"); btn.className = "primary";
-    btn.textContent = t.loaded ? "restart this team" : `load ${t.id}`;
+    const btn = document.createElement("button"); btn.className = "secondary";
+    btn.textContent = t.loaded ? "Restart team" : "Load team";
     btn.onclick = async (e) => { e.stopPropagation(); await loadTeam(t.id); };
     const mono = document.createElement("span"); mono.className = "muted small"; mono.textContent = t.id;
     foot.append(btn, mono);
@@ -602,7 +614,7 @@
       if (meta && e.altKey) return;
       submit(el.input.value, e.ctrlKey || e.altKey);
       if (!el.input.value.startsWith("/")) el.input.value = "";
-      el.input.style.height = "auto";
+      el.input.style.height = "auto"; renderSend();
       return;
     }
     if (e.key === "Tab") { e.preventDefault(); nextUnread(); return; }
@@ -623,7 +635,15 @@
       el.input.value = h[pos] ?? "";
     }
   });
-  el.input.addEventListener("input", () => { el.input.style.height = "auto"; el.input.style.height = Math.min(200, el.input.scrollHeight) + "px"; updateSuggest(); });
+  el.input.addEventListener("input", () => { el.input.style.height = "auto"; el.input.style.height = Math.min(200, el.input.scrollHeight) + "px"; updateSuggest(); renderSend(); });
+  el.send.form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const a = current(); if (!a) return;
+    if (el.send.classList.contains("stop")) { await api(`/api/abort/${encodeURIComponent(a.name)}`).catch((err) => toast(err.message)); renderHeader(); return; }
+    submit(el.input.value);
+    if (!el.input.value.startsWith("/")) el.input.value = "";
+    el.input.style.height = "auto"; renderSend(); el.input.focus();
+  });
   el.input.addEventListener("click", updateSuggest);
   document.addEventListener("click", (e) => { if (suggest.open && !el.suggest.contains(e.target) && e.target !== el.input) closeSuggest(); });
 
