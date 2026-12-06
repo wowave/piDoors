@@ -48,6 +48,7 @@ enum Cmd {
     Gui {
         port: u16,
         open: bool,
+        lan: bool,
     },
 }
 
@@ -58,6 +59,9 @@ USAGE:
     pidoors                              Start the TUI (default)
     pidoors tui                          Same as above
     pidoors gui [--port N] [--no-open]  Web GUI in your browser (default port 7373)
+    pidoors gui --lan                    Also reachable from your phone on the same
+                                         network, behind a password (printed at start,
+                                         or set PIDOORS_PASSWORD)
     pidoors agents                       List agents and their definitions
     pidoors send <agent> <message>       Prompt an agent and stream its run
     pidoors steer <agent> <message>      Steer a running agent
@@ -86,11 +90,13 @@ fn parse(args: &[String]) -> Result<(PathBuf, Cmd)> {
     let mut team: Option<String> = None;
     let mut port: u16 = 7373;
     let mut open = true;
+    let mut lan = false;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--port" => port = it.next().context("--port needs a number")?.parse()?,
             "--no-open" => open = false,
+            "--lan" => lan = true,
             "--team" => team = Some(it.next().context("--team needs an id")?.clone()),
             "-C" | "--cwd" => {
                 cwd = PathBuf::from(it.next().context("--cwd needs a value")?);
@@ -117,7 +123,7 @@ fn parse(args: &[String]) -> Result<(PathBuf, Cmd)> {
         [c, sub] if c == "team" && sub == "recrop" => Cmd::TeamRecrop,
         [c, sub, id] if c == "team" && sub == "load" => Cmd::TeamLoad { id: id.clone() },
         [c, id] if c == "team" => Cmd::TeamLoad { id: id.clone() },
-        [c] if c == "gui" => Cmd::Gui { port, open },
+        [c] if c == "gui" => Cmd::Gui { port, open, lan },
         [] => Cmd::Tui,
         [c] if c == "tui" => Cmd::Tui,
         [c] if c == "agents" => Cmd::Agents,
@@ -167,7 +173,7 @@ fn main() -> Result<()> {
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
-    if let Cmd::Gui { port, open } = cmd {
+    if let Cmd::Gui { port, open, lan } = cmd {
         // A GUI: logs go to a file, not the terminal the server was started from.
         let log_dir = pidoors_core::config::state_dir().join("logs");
         let _ = std::fs::create_dir_all(&log_dir);
@@ -183,7 +189,10 @@ fn main() -> Result<()> {
             )
             .with_writer(move || file.try_clone().expect("clone log"))
             .init();
-        return rt.block_on(pidoors_web::run(cwd, pidoors_web::Options { port, open }));
+        return rt.block_on(pidoors_web::run(
+            cwd,
+            pidoors_web::Options { port, open, lan },
+        ));
     }
     if matches!(cmd, Cmd::Tui | Cmd::TeamLoadThenTui { .. }) {
         // The TUI owns the terminal: logs go to a file, never stderr.

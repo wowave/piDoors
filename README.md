@@ -142,6 +142,29 @@ screen for designers.
 | `Ctrl+K` | command palette |
 | click a tool or thinking line | expand / collapse it |
 
+### From your phone
+
+```sh
+pidoors gui --lan
+```
+
+Opens the web GUI to other devices on the same Wi-Fi and prints the address
+to type into the phone's browser, with a password:
+
+```
+on your network: http://192.168.0.135:7373
+password:        k3vq-m8ts-x2bn
+```
+
+- The password is new on every start. To choose your own (8 characters or
+  more), set `PIDOORS_PASSWORD` before starting.
+- The phone stays signed in until you restart piDoors. This computer never
+  needs the password.
+- Eight wrong passwords block sign-in for five minutes.
+- The connection is plain HTTP, not encrypted. Use it on your home network,
+  not on public Wi-Fi. Agents can run commands on this computer, so treat
+  the password like a key to it.
+
 ### TUI keys
 
 `Enter` send · `Alt+Enter` steer · `Esc Esc` abort · `↑/↓` (empty input),
@@ -307,6 +330,7 @@ sessions across `/team off`.
 ```sh
 pidoors                                  # TUI (default); `pidoors tui` is the same
 pidoors gui [--port N] [--no-open]       # web GUI on 127.0.0.1 (default 7373)
+pidoors gui --lan                        # also reachable from your phone, with a password
 pidoors team list | load <id> | off      # preset teams
 pidoors --team <id>                      # load a team, then start the TUI
 pidoors agents                           # list agents and their definitions

@@ -1,10 +1,13 @@
 //! The web GUI: a thin shell over `pidoors_core::engine` served from
-//! `127.0.0.1`.
+//! `127.0.0.1`, or from every interface behind a password with `--lan`
+//! (see [`auth`]).
 //!
 //! - one static page (`assets/`) with the agent list on the left and the
 //!   selected agent's chat on the right;
 //! - a JSON API for commands (`/api/command` takes a line from the input box);
 //! - one server-sent-events stream of [`Push`]es from the engine.
+
+mod auth;
 
 use std::{
     net::{Ipv4Addr, SocketAddr},
@@ -34,11 +37,16 @@ use tokio_stream::wrappers::BroadcastStream;
 pub struct Options {
     pub port: u16,
     pub open: bool,
+    /// Listen on every network interface, behind a password, so a phone on
+    /// the same network can open the GUI.
+    pub lan: bool,
 }
 
 struct Shared {
     engine: Arc<tokio::sync::Mutex<Engine>>,
     tx: broadcast::Sender<Push>,
+    /// Set with `--lan`: other machines must log in.
+    auth: Option<auth::Auth>,
 }
 
 struct ApiError(String);
@@ -67,22 +75,43 @@ pub async fn run(cwd: PathBuf, opts: Options) -> anyhow::Result<()> {
     let rx = engine.reg.events();
     let delegate_rx = engine.reg.delegate_requests();
     let (tx, _) = broadcast::channel::<Push>(4096);
+    let auth = if opts.lan {
+        Some(auth::Auth::new()?)
+    } else {
+        None
+    };
     let state = Arc::new(Shared {
         engine: Arc::new(tokio::sync::Mutex::new(engine)),
         tx: tx.clone(),
+        auth,
     });
     tokio::spawn(event_loop(state.clone(), rx, delegate_rx));
 
-    let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, opts.port));
-    let url = format!("http://{addr}");
-    let listener = tokio::net::TcpListener::bind(addr).await?;
+    let host = if opts.lan {
+        Ipv4Addr::UNSPECIFIED
+    } else {
+        Ipv4Addr::LOCALHOST
+    };
+    let listener = tokio::net::TcpListener::bind(SocketAddr::from((host, opts.port))).await?;
+    let url = format!("http://127.0.0.1:{}", opts.port);
     eprintln!("pidoors web GUI at {url}   (Ctrl+C to stop)");
+    if let Some(a) = &state.auth {
+        let ip =
+            auth::lan_ip().map_or("<this computer's address>".to_string(), |ip| ip.to_string());
+        eprintln!("on your network: http://{ip}:{}", opts.port);
+        eprintln!("password:        {}", a.password());
+        eprintln!("The connection is not encrypted: use it only on a network you trust.");
+    }
     if opts.open {
         let _ = open::that_detached(&url);
     }
     let app = router(state.clone());
     tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
+        let _ = axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await;
     });
     // Exit on Ctrl+C or when `/quit` shut the engine down.
     tokio::select! {
@@ -188,6 +217,11 @@ fn router(state: Arc<Shared>) -> Router {
         .route("/api/abort/{agent}", post(api_abort))
         .route("/api/select/{agent}", post(api_select))
         .route("/api/events", get(api_events))
+        .route("/login", get(auth::login_page).post(auth::login))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth::guard,
+        ))
         .with_state(state)
 }
 
