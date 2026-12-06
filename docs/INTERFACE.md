@@ -75,11 +75,26 @@ Follows the system light/dark setting. Both palettes:
 
 Grid: two columns `248px 1fr`, height = viewport; `overflow: hidden` on
 body. Main column is a flex column: header · chat (scrolls) · composer ·
-status bar. Below 720 px wide the sidebar shrinks to a 60 px strip of avatars.
+status bar.
+
+### 4.0 Phones and narrow windows (≤ 720 px)
+One column. The sidebar becomes a strip across the top: a horizontally
+scrolling row of agents (34 px avatar with the name under it, status dot on
+the avatar's corner; the selected one is scrolled into view) and a **Menu**
+button at the right that opens `Chats`, `Teams`, `Help` as a small popover.
+The header keeps the avatar, name, chat title and state; team name and usage
+are dropped. In the chat, assistant text and the working-out lines use the
+full width (no avatar column). The composer has no `To …` label, its
+placeholder is `Message`, and it respects the bottom safe area; the status
+bar is hidden. Dialogs fill the width; the team grid is one column. All text
+fields are 16 px so iOS does not zoom on focus.
+
+On touch devices `Enter` adds a line and the **Send** button sends; fields
+are not focused automatically, so the keyboard only opens when asked.
 
 ### 4.1 Sidebar (left pane)
 - **Brand row**: `piDoors` (semibold) + `pi <version>` faint, 12 px.
-- **Agent list** (`<ul>`), scrolls independently. Each item: 28 px avatar, then two lines, then a status dot.
+- **Agent list** (`<ul>`), scrolls independently; the loaded team's leader comes first, the rest alphabetically. Each item: 28 px avatar, then two lines, then a status dot.
   - line 1: **name** (14 px, ellipsis).
   - line 2 (12 px muted): model short name (`glm-5.4`, `default` if unknown) and `· 1.7k` token count once known.
   - **status dot** (8 px, right): solid `--fg` when the agent has unread output (takes precedence), pulsing `--signal` while it works, nothing otherwise.
@@ -163,14 +178,19 @@ click fills it.
 
 ### 5.3 Teams — `Teams` button, `/team`
 Wide dialog (`min(1120px, 94vw)`). Toolbar: **New team…** (primary, opens the
-team wizard), **Find real avatars** (secondary), a filter field and a count
+team wizard), a filter field and a count
 (`13 of 13 teams`). Below, a grid of cards (min 330 px), one per team:
 **title** + `N agents` (and a dark `Loaded` tag on the current one, whose card
 has a text-colour border) · source line (`tv series, 2004–2012, David Shore`)
 · the mission · one chip per member (avatar, **name**, muted role; the
 leader's chip has a darker border; hover for the real name and archetype) ·
 `About the team` (expands setting, leadership, dynamics) · a **Load team**
-button (`Restart team` on the loaded one) and the team id. Loading shows a
+button (`Restart team` on the loaded one), a **Find photos** button and the
+team id. Find photos searches the web for a portrait of each character of
+*that* team and stores them as avatars; one search runs at a time, the card
+it is for shows `Searching…` then `Downloading 2/6…`, and the other cards'
+buttons are disabled meanwhile. Member chips show the stored photo when there
+is one. Loading shows a
 toast `loaded team <id>: a, b, c`, refreshes the sidebar and resets the page
 to the first agent.
 

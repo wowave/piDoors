@@ -27,6 +27,8 @@
   // ---------------------------------------------------------------- state
   function current() { return state.agents.find((a) => a.name === state.selected); }
 
+  const touch = matchMedia("(pointer: coarse)").matches;
+
   let stateSeq = 0; // increments per request; a late response never overwrites a newer one
   async function fetchState() {
     const seq = ++stateSeq;
@@ -35,8 +37,14 @@
     return s;
   }
 
+  /** The loaded team's leader heads the list; everyone else stays alphabetical. */
+  function leaderFirst(agents) {
+    const lead = state.team?.leader_agent;
+    return lead ? [...agents].sort((a, b) => (b.name === lead) - (a.name === lead)) : agents;
+  }
+
   function setState(s) {
-    state.agents = s.agents; state.commands = s.commands; state.helpText = s.help; state.team = s.team;
+    state.team = s.team; state.agents = leaderFirst(s.agents); state.commands = s.commands; state.helpText = s.help;
     if (s.chat) state.chat = s.chat;
     state.wizard = s.wizard;
     state.avatars = s.avatars;
@@ -110,11 +118,16 @@
     b.appendChild(step);
   }
 
+  /** Every team card has its own photo button; one search runs at a time,
+   *  and the card it is for shows the progress. */
   function renderAvatarsButton() {
-    const b = $("#btn-avatars"); if (!b) return;
     const j = state.avatars || { stage: "idle" };
-    b.disabled = j.stage === "searching" || j.stage === "downloading";
-    b.textContent = j.stage === "searching" ? "Searching for photos…" : j.stage === "downloading" ? `Downloading ${j.done + 1}/${j.total}…` : "Find real avatars";
+    const busy = j.stage === "searching" || j.stage === "downloading";
+    for (const b of document.querySelectorAll(".team-card .btn-photos")) {
+      const mine = busy && j.team === b.dataset.team;
+      b.disabled = busy;
+      b.textContent = !mine ? "Find photos" : j.stage === "searching" ? "Searching…" : `Downloading ${j.done + 1}/${j.total}…`;
+    }
   }
 
   function setStateApi() {
@@ -230,6 +243,7 @@
     const a = current(); if (a) a.unread = false;
     await api(`/api/select/${encodeURIComponent(name)}`).catch(() => {});
     renderSidebar(); renderHeader();
+    el.agents.querySelector("li.selected")?.scrollIntoView({ block: "nearest", inline: "nearest" });
     await refreshTranscript(name, true);
   }
 
@@ -476,15 +490,16 @@
     src.textContent = [(t.kind || "").replace(/_/g, " "), t.years, t.creators].filter(Boolean).join(", ");
     const mission = document.createElement("p"); mission.className = "mission"; mission.textContent = t.mission || t.setting;
     const people = document.createElement("div"); people.className = "people";
-    const chip = (display, realName, role, archetype, isLeader, avatar) => {
+    const chip = (display, realName, role, archetype, isLeader, avatar, agent) => {
       const c = document.createElement("span"); c.className = "chip" + (isLeader ? " leader" : "");
       c.innerHTML = `<span><b>${escapeHtml(display)}</b> <span class="role">${escapeHtml(role)}</span></span>`;
-      if (avatar) c.prepend(avatarEl({ name: realName || display, avatar }, 22));
+      // Try the stored photo for this agent; avatarEl falls back to the emoji.
+      if (avatar || agent) c.prepend(avatarEl({ name: agent || realName || display, avatar, avatar_image: agent ? `v=${photoVersion}` : "" }, 22));
       c.title = [realName && realName !== display ? realName : "", archetype].filter(Boolean).join("\n");
       return c;
     };
-    people.appendChild(chip(t.leader_alias || t.leader, t.leader_alias ? t.leader : "", "leader", "", true, t.leader_avatar));
-    for (const m of t.members) people.appendChild(chip(m.alias || m.name, m.alias ? m.name : "", m.role, m.archetype, false, m.avatar));
+    people.appendChild(chip(t.leader_alias || t.leader, t.leader_alias ? t.leader : "", "leader", "", true, t.leader_avatar, t.leader_agent));
+    for (const m of t.members) people.appendChild(chip(m.alias || m.name, m.alias ? m.name : "", m.role, m.archetype, false, m.avatar, m.agent));
     const more = document.createElement("details");
     more.innerHTML = `<summary>About the team</summary>
       ${t.setting ? `<p><b>Setting.</b> ${escapeHtml(t.setting)}</p>` : ""}
@@ -495,8 +510,12 @@
     const btn = document.createElement("button"); btn.className = "secondary";
     btn.textContent = t.loaded ? "Restart team" : "Load team";
     btn.onclick = async (e) => { e.stopPropagation(); await loadTeam(t.id); };
+    const photos = document.createElement("button"); photos.className = "secondary btn-photos"; photos.dataset.team = t.id;
+    photos.textContent = "Find photos";
+    photos.title = `Search the web for a portrait of each ${t.title} character and use them as avatars`;
+    photos.onclick = (e) => { e.stopPropagation(); api("/api/avatars/find", { team: t.id }).catch((err) => toast(err.message)); };
     const mono = document.createElement("span"); mono.className = "muted small"; mono.textContent = t.id;
-    foot.append(btn, mono);
+    foot.append(btn, photos, mono);
     card.append(head, src, mission, people, more, foot);
     card.onclick = (e) => { if (e.target.tagName !== "SUMMARY" && !more.contains(e.target)) more.open = !more.open; };
     return card;
@@ -518,16 +537,22 @@
     for (const c of teamCards) c.classList.toggle("hidden", !shown.includes(c));
     el.teamFilterCount.textContent = `${shown.length} of ${teamCards.length} teams`;
   }
-  async function openTeams() {
+  let photoVersion = Date.now(); // bumped when a search finishes, so cards reload photos
+  async function refreshTeamCards() {
     try {
       const { teams } = await api("/api/teams", undefined, "GET");
+      photoVersion = Date.now();
       el.teamGrid.innerHTML = "";
       teamCards = teams.map(teamCard);
       el.teamGrid.append(...teamCards);
       renderTeamGrid(el.teamFilter.value);
+      renderAvatarsButton();
     } catch (e) { toast(e.message); }
+  }
+  async function openTeams() {
+    await refreshTeamCards();
     el.teams.showModal();
-    el.teamFilter.focus();
+    if (!touch) el.teamFilter.focus(); // on a phone the keyboard would cover the cards
   }
 
   // ------------------------------------------------ completions ("/" menu)
@@ -588,15 +613,15 @@
   // ---------------------------------------------------------------- events
   function connect() {
     const es = new EventSource("/api/events");
-    es.addEventListener("status", (e) => { const p = JSON.parse(e.data); state.agents = p.agents; renderSidebar(); renderHeader(); renderCounts(); });
+    es.addEventListener("status", (e) => { const p = JSON.parse(e.data); state.agents = leaderFirst(p.agents); renderSidebar(); renderHeader(); renderCounts(); });
     es.addEventListener("agent", (e) => { const p = JSON.parse(e.data); scheduleRefresh(p.agent); });
     es.addEventListener("toast", (e) => toast(JSON.parse(e.data).text));
     es.addEventListener("chat", (e) => { state.chat = JSON.parse(e.data).chat; renderChatTitle(); });
     es.addEventListener("wizard", (e) => { state.wizard = JSON.parse(e.data).step; if (el.wizard.open) renderWizard(); else if (state.wizard.step === "done") { openWizard(); } });
     es.addEventListener("avatars", (e) => {
       const j = JSON.parse(e.data).job; state.avatars = j;
-      if (j.stage === "done") { toast(`avatars: found ${j.found} photo${j.found === 1 ? "" : "s"}${j.failed.length ? `, ${j.failed.length} failed` : ""}`); setStateApi(); }
-      else if (j.stage === "failed") toast(`avatars: ${j.message}`);
+      if (j.stage === "done") { toast(`${j.team}: found ${j.found} photo${j.found === 1 ? "" : "s"}${j.failed.length ? `, ${j.failed.length} failed` : ""}`); setStateApi(); if (el.teams.open) refreshTeamCards(); }
+      else if (j.stage === "failed") toast(`Photo search failed: ${j.message}`);
       renderAvatarsButton();
     });
     es.addEventListener("select", async (e) => { const a = JSON.parse(e.data).agent; if (state.agents.some((x) => x.name === a)) await select(a); });
@@ -609,7 +634,8 @@
     const a = current(); if (!a) return;
     const meta = e.ctrlKey || e.metaKey;
     if (!meta && !e.altKey && suggestKey(e)) return;
-    if (e.key === "Enter" && !e.shiftKey) {
+    // On a touch keyboard Enter makes a new line; the Send button sends.
+    if (e.key === "Enter" && !e.shiftKey && !(touch && !meta && !e.altKey)) {
       e.preventDefault();
       if (meta && e.altKey) return;
       submit(el.input.value, e.ctrlKey || e.altKey);
@@ -645,6 +671,12 @@
     el.input.style.height = "auto"; renderSend(); el.input.focus();
   });
   el.input.addEventListener("click", updateSuggest);
+  // Narrow layout: Chats / Teams / Help live behind the Menu button.
+  const sidebar = $("#sidebar"), menuBtn = $("#btn-menu");
+  const setMenu = (open) => { sidebar.classList.toggle("menu-open", open); menuBtn.setAttribute("aria-expanded", String(open)); };
+  menuBtn.addEventListener("click", (e) => { e.stopPropagation(); setMenu(!sidebar.classList.contains("menu-open")); });
+  document.addEventListener("click", () => setMenu(false));
+  if (matchMedia("(max-width: 720px)").matches) el.input.placeholder = "Message";
   document.addEventListener("click", (e) => { if (suggest.open && !el.suggest.contains(e.target) && e.target !== el.input) closeSuggest(); });
 
   el.chat.addEventListener("scroll", () => { state.follow = el.chat.scrollHeight - el.chat.scrollTop - el.chat.clientHeight < 40; });
@@ -656,7 +688,6 @@
   $("#help-close").onclick = () => el.help.close();
   $("#btn-teams").onclick = openTeams;
   $("#btn-wizard").onclick = openWizard;
-  $("#btn-avatars").onclick = () => api("/api/avatars/find", {}).catch((e) => toast(e.message));
   $("#wizard-close").onclick = () => { el.wizard.close(); const w = state.wizard; if (w && !["idle", "done", "confirming"].includes(w.step)) api("/api/wizard/cancel", {}).catch(() => {}); };
   $("#teams-close").onclick = () => el.teams.close();
   el.teamFilter.addEventListener("input", () => renderTeamGrid(el.teamFilter.value));
@@ -682,6 +713,6 @@
     stateSeq++;
     connect();
     if (state.selected) await refreshTranscript(state.selected, true);
-    el.input.focus();
+    if (!touch) el.input.focus();
   })();
 })();

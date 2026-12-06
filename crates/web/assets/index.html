@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#f6f6f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1f1f1d" media="(prefers-color-scheme: dark)">
 <title>piDoors</title>
 <link rel="stylesheet" href="/app.css">
 <script src="/marked.min.js" defer></script>
@@ -16,6 +18,7 @@
       <span class="muted" id="pi-version"></span>
     </header>
     <ul id="agents" aria-label="Agents"></ul>
+    <button id="btn-menu" class="link" aria-haspopup="true" aria-expanded="false">Menu</button>
     <footer class="sidebar-footer">
       <button id="btn-chats" class="link" title="/chats">Chats</button>
       <button id="btn-teams" class="link" title="/team">Teams</button>
@@ -93,8 +96,7 @@
   </header>
   <div class="toolbar">
     <button id="btn-wizard" class="primary">New team…</button>
-    <button id="btn-avatars" class="secondary" title="Search the web for a portrait photo of each character of the loaded team">Find real avatars</button>
-    <input id="team-filter" autofocus placeholder="Filter by title, character, role or source…" autocomplete="off">
+    <input id="team-filter" placeholder="Filter by title, character, role or source…" autocomplete="off">
     <span id="team-filter-count" class="muted small"></span>
   </div>
   <div id="team-grid"></div>
