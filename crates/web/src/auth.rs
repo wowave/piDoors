@@ -181,7 +181,17 @@ pub async fn guard(
     let Some(auth) = &st.auth else {
         return next.run(req).await;
     };
-    let allowed = peer.ip().is_loopback()
+    // A tunnel or reverse proxy on this computer connects from loopback too,
+    // on behalf of someone else: its forwarding headers give that away.
+    let proxied = [
+        "cf-connecting-ip",
+        "x-forwarded-for",
+        "forwarded",
+        "x-real-ip",
+    ]
+    .iter()
+    .any(|h| req.headers().contains_key(*h));
+    let allowed = (peer.ip().is_loopback() && !proxied)
         || req.uri().path() == "/login"
         || session_cookie(&req).is_some_and(|t| auth.has_session(&t));
     if allowed {
