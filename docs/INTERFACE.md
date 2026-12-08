@@ -213,8 +213,7 @@ message; shown on hover, always on touch). Teammates' messages have none.
 One checkbox (include reasoning, tool output and teammates' replies),
 **Publish** and **Preview**. After publishing: the page's address, a
 **Copy link** button and a note that a new page can take a minute. The
-published page uses its own look (`assets/export.html`): Jost, white cards
-with dark borders and hard shadows, coral accent.
+published page (`assets/export.html`) follows the app: same greys and type, light and dark.
 
 ## 6. States and transitions
 

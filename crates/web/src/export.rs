@@ -118,8 +118,23 @@ pub fn render(turn: &[Block], meta: &Meta) -> String {
         .replace("{{by}}", &by)
         .replace("{{date}}", &today())
         .replace("{{agent}}", &esc(meta.agent))
+        .replace("{{initials}}", &esc(&initials(meta.agent)))
         .replace("{{request}}", &request)
         .replace("{{answer}}", &answer)
+}
+
+/// Two letters for the avatar circle, as the app shows them: `dr-eric` → `DE`.
+fn initials(name: &str) -> String {
+    let parts: Vec<&str> = name
+        .split(['-', '_', ' '])
+        .filter(|p| !p.is_empty())
+        .collect();
+    let letters: String = match parts.as_slice() {
+        [a, b, ..] => a.chars().take(1).chain(b.chars().take(1)).collect(),
+        [a] => a.chars().take(2).collect(),
+        [] => "?".into(),
+    };
+    letters.to_uppercase()
 }
 
 fn flush_steps(out: &mut String, steps: &mut Vec<String>) {

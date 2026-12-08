@@ -3,61 +3,60 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>{{title}}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-:root{--accent:#FE4A60;--blue:#3b82f6;--green:#10b981;--bg:#f4f4f5;--card:#fff;--border:#18181b;--text:#18181b;--muted:#71717a;--shadow:3px 3px 0 0 #18181b;--shadow-sm:2px 2px 0 0 #18181b;--radius:4px}
+:root{--bg:#fff;--surface:#f6f6f4;--fg:#1b1b19;--muted:#6b6b66;--faint:#a3a39d;--line:#e4e4e0;--sel:#ebebe7;--sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media(prefers-color-scheme:dark){:root{--bg:#171716;--surface:#1f1f1d;--fg:#e9e9e4;--muted:#9a9a93;--faint:#62625d;--line:#2d2d2a;--sel:#2b2b28}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:400 18px/1.6 Jost,system-ui,sans-serif;-webkit-text-size-adjust:100%}
-main{max-width:780px;margin:0 auto;padding:48px 20px 64px}
-a{color:inherit;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:3px}
-.badge{display:inline-block;background:var(--accent);color:#fff;border:1.5px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-sm);padding:1px 10px;font-size:14px;font-weight:600;text-decoration:none}
-h1{font-size:clamp(28px,5vw,42px);line-height:1.15;font-weight:700;margin:22px 0 0;overflow-wrap:anywhere}
-h1::after,h2.sec::after{content:"";display:block;width:40px;height:4px;background:var(--accent);margin-top:14px}
-.meta{color:var(--muted);font-size:16px;margin:14px 0 0}
-h2.sec{font-size:15px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;margin:44px 0 16px}
-h2.sec::after{margin-top:8px}
-.card{background:var(--card);border:1.5px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:22px 24px;overflow-wrap:anywhere}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 var(--sans);-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+main{max-width:760px;margin:0 auto;padding:40px 20px 64px}
+a{color:inherit;text-decoration:underline;text-decoration-color:var(--faint);text-underline-offset:2px}
+a:hover{text-decoration-color:currentColor}
+.brand{font-weight:650;font-size:15px;text-decoration:none}
+h1{font-size:26px;line-height:1.25;font-weight:650;margin:28px 0 0;overflow-wrap:anywhere}
+.meta{color:var(--muted);font-size:13px;margin:6px 0 0}
 .muted{color:var(--muted)}
-footer{margin-top:48px;color:var(--muted);font-size:15px}
-.request{white-space:pre-wrap;border-left:4px solid var(--accent);font-weight:500}
+footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+.request{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 16px;white-space:pre-wrap;overflow-wrap:anywhere;margin:28px 0 24px}
+.answer{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;align-items:start}
+.avatar{width:28px;height:28px;border-radius:50%;background:var(--sel);color:var(--muted);font-size:11px;font-weight:700;display:grid;place-items:center}
+.who{font-weight:650;font-size:14px;line-height:28px;margin-bottom:4px}
+.body{overflow-wrap:anywhere}
 .md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
-.md+.md{margin-top:1em}
-.md h1,.md h2,.md h3,.md h4{line-height:1.25;margin:1.4em 0 .5em;font-weight:700}
-.md h1{font-size:26px}.md h1::after{display:none}.md h2{font-size:23px}.md h3{font-size:20px}.md h4{font-size:18px}
-.md p,.md ul,.md ol{margin:0 0 .9em}.md ul,.md ol{padding-left:1.3em}.md li{margin:.2em 0}
-.md code,.step code{font:500 .85em "JetBrains Mono",ui-monospace,monospace;background:var(--bg);border:1px solid #d4d4d8;border-radius:3px;padding:1px 5px}
-.md pre,.step pre{background:var(--border);color:#e4e4e7;border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font:400 14px/1.55 "JetBrains Mono",ui-monospace,monospace;margin:0 0 1em}
-.md pre code{background:none;border:0;padding:0;color:inherit;font:inherit}
-.md blockquote{margin:0 0 1em;padding:10px 16px;border:1.5px solid var(--border);border-left:4px solid var(--blue);border-radius:var(--radius);background:#eff6ff}
-.md blockquote>:last-child{margin-bottom:0}
-.md table{border-collapse:collapse;width:100%;margin:0 0 1em;border:1.5px solid var(--border);font-size:16px;display:block;overflow-x:auto}
-.md th{background:var(--border);color:#fff;text-transform:uppercase;font-size:13px;letter-spacing:.05em;text-align:left}
-.md th,.md td{padding:8px 12px;border-bottom:1px solid #d4d4d8}
-.md img{max-width:100%}.md hr{border:0;border-top:1.5px solid var(--border);margin:1.6em 0}
-details{margin:18px 0;border:1.5px solid var(--border);border-radius:var(--radius);background:var(--bg)}
-summary{cursor:pointer;padding:8px 14px;font-size:15px;font-weight:600}
-details[open] summary{border-bottom:1.5px solid var(--border)}
-.step,.callout{padding:12px 14px;font-size:16px;border-bottom:1px solid #d4d4d8}
-.step:last-child,.callout:last-child{border-bottom:0}
-.step pre{margin:8px 0 0;white-space:pre-wrap;max-height:320px;overflow:auto}
-.callout{border-left:4px solid var(--green);background:#fff}
-.label{display:block;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:4px}
-@media(max-width:600px){body{font-size:17px}main{padding:28px 14px 48px}.card{padding:16px}}
-@media print{body{background:#fff}.card{box-shadow:none}}
+.md+.md,details+.md{margin-top:.9em}
+.md p,.md ul,.md ol{margin:0 0 .75em}.md ul,.md ol{padding-left:1.4em}.md li{margin:.15em 0}
+.md h1,.md h2,.md h3,.md h4{margin:1.3em 0 .4em;line-height:1.3;font-weight:650}
+.md h1{font-size:1.25em}.md h2{font-size:1.15em}.md h3,.md h4{font-size:1em}
+code,pre{font-family:var(--mono);font-size:.9em}
+.md pre,.step pre{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:10px 12px;overflow-x:auto;margin:0 0 .75em}
+.md code,.step code{background:var(--surface);border:1px solid var(--line);padding:0 4px;border-radius:4px}
+.md pre code{background:none;border:0;padding:0}
+.md table{border-collapse:collapse;display:block;overflow-x:auto;font-size:15px;margin:0 0 .75em}
+.md td,.md th{border-bottom:1px solid var(--line);padding:5px 14px 5px 0;text-align:left;vertical-align:top}
+.md th{font-weight:600;border-bottom-color:var(--muted)}
+.md blockquote{border-left:2px solid var(--line);margin:0 0 .75em;padding-left:12px;color:var(--muted)}
+.md hr{border:0;border-top:1px solid var(--line);margin:1em 0}.md img{max-width:100%}
+details{margin:10px 0;font-size:13px;color:var(--muted)}
+summary{cursor:pointer;user-select:none}summary:hover{color:var(--fg)}
+.step,.callout{margin:8px 0 0;padding-left:12px;border-left:2px solid var(--line)}
+.step pre{margin:6px 0 0;white-space:pre-wrap;max-height:320px;overflow:auto}
+.label{display:block;font-weight:600;font-size:12px}
+@media(max-width:600px){main{padding:24px 14px 48px}h1{font-size:22px}}
 </style>
 </head>
 <body>
 <main>
-<a class="badge" href="../">piDoors</a>
+<a class="brand" href="../">piDoors</a>
 <h1>{{title}}</h1>
 <p class="meta">Answered by {{by}} · {{date}}</p>
-<h2 class="sec">Request</h2>
-<div class="card request">{{request}}</div>
-<h2 class="sec">Answer from {{agent}}</h2>
-<div class="card">
+<div class="request">{{request}}</div>
+<div class="answer">
+<div class="avatar" aria-hidden="true">{{initials}}</div>
+<div class="body">
+<div class="who">{{agent}}</div>
 {{answer}}
+</div>
 </div>
 <footer>Exported from <a href="https://github.com/wowave/piDoors">piDoors</a>, a team of AI agents in one window.</footer>
 </main>
