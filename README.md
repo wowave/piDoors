@@ -6,22 +6,7 @@ agents, or preset teams of fictional characters. Two interfaces, one model:
 a **terminal UI** and a **web GUI**, both with the agent list on the left and
 the selected agent's chat on the right.
 
-```
-┌ 260 ─────────────────┬──────────────────────────────────────────────────────────┐
-│ pidoors   pi 1.6.0    │  axe   ⟳ running      glm-5.4 · 1.7k tokens · 1% ctx     │
-│                      │  Billions · team axe_capital · 6 agents led by Bobby …    │
-│ ▸ axe           ⟳     │──────────────────────────────────────────────────────────│
-│   glm-5.4 ·1.7k      │  ▸ What does the team think about a chipmaker position?   │
-│   dollar-bill  ●     │                                                        │
-│   glm-5.4            │  ✅ convene topic="chipmaker position"  — 1.2 s          │
-│   mafee              │  ┆ → round-table with dollar-bill, mafee, taylor, …       │
-│   taylor-mason       │                                                        │
-│   wags               │  **War council, synthesized.** Wags is right about the   │
-│   wendy-rhoades      │  clock…                                                 │
-│                      │                                                        │
-│ teams  help   6 agents · 2 started · 1 running                               │
-└──────────────────────┴──────────────────────────────────────────────────────────┘
-```
+![The piDoors web GUI: the Billions team on the left, a chat with axe on the right, with a hand-off to taylor-mason and the final answer as a table and bullets](docs/screenshot.png)
 
 ## Contents
 
