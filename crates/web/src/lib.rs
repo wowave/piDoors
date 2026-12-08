@@ -8,6 +8,7 @@
 //! - one server-sent-events stream of [`Push`]es from the engine.
 
 mod auth;
+mod export;
 
 use std::{
     net::{Ipv4Addr, SocketAddr},
@@ -213,6 +214,8 @@ fn router(state: Arc<Shared>) -> Router {
         .route("/api/wizard/load", post(api_wizard_load))
         .route("/api/avatars/find", post(api_avatars_find))
         .route("/api/avatar/{agent}", get(api_avatar))
+        .route("/api/export", post(api_export))
+        .route("/api/export/{agent}/{index}", get(api_export_preview))
         .route("/api/command", post(api_command))
         .route("/api/abort/{agent}", post(api_abort))
         .route("/api/select/{agent}", post(api_select))
@@ -378,6 +381,59 @@ async fn api_avatars_find(State(st): State<Arc<Shared>>, Json(body): Json<Value>
     forward(&st, &mut e);
     r?;
     Ok(Json(json!({ "ok": true })))
+}
+
+/// The standalone page for the request at block `index` of `agent`'s chat:
+/// its title and HTML.
+async fn export_page(
+    st: &Shared,
+    agent: &str,
+    index: usize,
+    steps: bool,
+) -> Result<(String, String), ApiError> {
+    let mut e = st.engine.lock().await;
+    e.ensure_transcript(agent).await;
+    let blocks = e.transcript(agent);
+    let team = e.team_title();
+    let turn = export::turn(&blocks, index)
+        .ok_or_else(|| ApiError("that message is not one of your requests".into()))?;
+    let meta = export::Meta {
+        agent,
+        team: team.as_deref(),
+        steps,
+    };
+    Ok((export::title(turn), export::render(turn, &meta)))
+}
+
+#[derive(serde::Deserialize)]
+struct ExportQuery {
+    #[serde(default)]
+    steps: bool,
+}
+
+/// Preview of the page that `/api/export` would publish.
+async fn api_export_preview(
+    State(st): State<Arc<Shared>>,
+    Path((agent, index)): Path<(String, usize)>,
+    axum::extract::Query(q): axum::extract::Query<ExportQuery>,
+) -> Result<axum::response::Html<String>, ApiError> {
+    let (_, page) = export_page(&st, &agent, index, q.steps).await?;
+    Ok(axum::response::Html(page))
+}
+
+/// Publish one request and its answer as a public web page.
+async fn api_export(State(st): State<Arc<Shared>>, Json(body): Json<Value>) -> ApiResult {
+    let agent = body_str(&body, "agent");
+    let index = body
+        .get("index")
+        .and_then(Value::as_u64)
+        .unwrap_or(u64::MAX) as usize;
+    let steps = body.get("steps").and_then(Value::as_bool).unwrap_or(false);
+    let (title, page) = export_page(&st, &agent, index, steps).await?;
+    let url = export::publish(&page, &title, &agent)
+        .await
+        .map_err(ApiError)?;
+    Ok(Json(json!({ "ok": true, "url": url })))
 }
 
 /// The stored 128×128 photo for an agent, if any.

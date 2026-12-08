@@ -345,7 +345,15 @@
     d.dataset.key = `${b.type}:${i}:${b.id || ""}`;
     switch (b.type) {
       case "user":
-        d.textContent = b.text; break;
+        d.textContent = b.text;
+        // Only what the user typed can be shared, not teammates' messages.
+        if (!/^\[(hand-off from |reply from |round-table )/.test(b.text)) {
+          const share = document.createElement("button"); share.className = "link share"; share.textContent = "Share";
+          share.title = "Publish this request and its answer as a web page";
+          share.onclick = () => openShare(i);
+          d.appendChild(share);
+        }
+        break;
       case "assistant": {
         const m = document.createElement("div"); m.className = "md"; m.innerHTML = md(b.text);
         const cur = state.agents.find((x) => x.name === state.selected);
@@ -444,6 +452,29 @@
   }
 
   let toastTimer;
+  let shareIndex = null;
+  function openShare(i) {
+    shareIndex = i;
+    $("#share-result").replaceChildren();
+    $("#share-publish").disabled = false; $("#share-publish").textContent = "Publish";
+    $("#share").showModal();
+  }
+  async function publishShare() {
+    const b = $("#share-publish"), out = $("#share-result");
+    b.disabled = true; b.textContent = "Publishing…"; out.replaceChildren();
+    try {
+      const r = await api("/api/export", { agent: state.selected, index: shareIndex, steps: $("#share-steps").checked });
+      const a = document.createElement("a"); a.href = r.url; a.textContent = r.url; a.target = "_blank"; a.rel = "noopener";
+      const copy = document.createElement("button"); copy.className = "secondary"; copy.textContent = "Copy link";
+      copy.onclick = () => navigator.clipboard.writeText(r.url).then(() => { copy.textContent = "Copied"; }, () => toast("could not copy"));
+      const note = document.createElement("p"); note.className = "muted small"; note.textContent = "Published. A new page can take a minute to appear.";
+      out.append(a, copy, note);
+      b.textContent = "Published";
+    } catch (e) {
+      out.textContent = e.message; b.disabled = false; b.textContent = "Publish";
+    }
+  }
+
   function toast(text) {
     el.toast.textContent = text; el.toast.classList.remove("hidden");
     clearTimeout(toastTimer); toastTimer = setTimeout(() => el.toast.classList.add("hidden"), 4000);
@@ -684,6 +715,9 @@
   $("#btn-help").onclick = () => el.help.showModal();
   $("#btn-chats").onclick = openChats;
   $("#chats-close").onclick = () => el.chats.close();
+  $("#share-close").onclick = () => $("#share").close();
+  $("#share-publish").onclick = publishShare;
+  $("#share-preview").onclick = () => window.open(`/api/export/${encodeURIComponent(state.selected)}/${shareIndex}?steps=${$("#share-steps").checked}`, "_blank");
   $("#btn-new-chat").onclick = newChat;
   $("#help-close").onclick = () => el.help.close();
   $("#btn-teams").onclick = openTeams;

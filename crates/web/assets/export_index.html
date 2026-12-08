@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>piDoors pages</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--accent:#FE4A60;--blue:#3b82f6;--green:#10b981;--bg:#f4f4f5;--card:#fff;--border:#18181b;--text:#18181b;--muted:#71717a;--shadow:3px 3px 0 0 #18181b;--shadow-sm:2px 2px 0 0 #18181b;--radius:4px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:400 18px/1.6 Jost,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:780px;margin:0 auto;padding:48px 20px 64px}
+a{color:inherit;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:3px}
+.badge{display:inline-block;background:var(--accent);color:#fff;border:1.5px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-sm);padding:1px 10px;font-size:14px;font-weight:600;text-decoration:none}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.15;font-weight:700;margin:22px 0 0;overflow-wrap:anywhere}
+h1::after,h2.sec::after{content:"";display:block;width:40px;height:4px;background:var(--accent);margin-top:14px}
+.meta{color:var(--muted);font-size:16px;margin:14px 0 0}
+h2.sec{font-size:15px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;margin:44px 0 16px}
+h2.sec::after{margin-top:8px}
+.card{background:var(--card);border:1.5px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:22px 24px;overflow-wrap:anywhere}
+.muted{color:var(--muted)}
+footer{margin-top:48px;color:var(--muted);font-size:15px}
+.row{display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;align-items:baseline;background:var(--card);border:1.5px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-sm);padding:14px 18px;margin:0 0 14px;text-decoration:none}
+.row:hover{box-shadow:var(--shadow);transform:translate(-1px,-1px)}
+.row .t{font-weight:600;overflow-wrap:anywhere}.row .m{color:var(--muted);font-size:15px}
+</style>
+</head>
+<body>
+<main>
+<span class="badge">piDoors</span>
+<h1>Exported answers</h1>
+<p class="meta">Requests and answers published from piDoors, newest first.</p>
+<h2 class="sec">Pages</h2>
+{{rows}}
+</main>
+</body>
+</html>

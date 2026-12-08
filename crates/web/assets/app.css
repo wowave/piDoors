@@ -88,6 +88,14 @@ button:disabled { opacity: 0.45; cursor: default; }
 .block { margin: 0 0 16px; }
 .block.user { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 24px; }
 .block.user:first-child { margin-top: 0; }
+.block.user { position: relative; padding-right: 64px; }
+.block.user .share { position: absolute; top: 9px; right: 14px; font-size: 13px; opacity: 0; }
+.block.user:hover .share, .block.user .share:focus-visible { opacity: 1; }
+@media (pointer: coarse) { .block.user .share { opacity: 1; } }
+#share .check { display: flex; gap: 8px; align-items: baseline; margin: 6px 0 14px; max-width: 70ch; }
+#share .toolbar { margin-bottom: 8px; }
+#share-result { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; overflow-wrap: anywhere; }
+#share-result p { flex-basis: 100%; margin: 0; }
 .block.assistant { display: grid; grid-template-columns: 28px 1fr; gap: 12px; align-items: start; }
 .block.assistant .md { min-width: 0; overflow-wrap: anywhere; }
 .block.assistant.streaming .md::after { content: "▌"; color: var(--muted); } /* steady: a blinking cursor restarted on every frame reads as flicker */

@@ -142,6 +142,27 @@ screen for designers.
 | `Ctrl+K` | command palette |
 | click a tool or thinking line | expand / collapse it |
 
+### Share an answer as a web page
+
+Hover one of your messages in the web GUI and click **Share** (on a phone
+the button is always visible). piDoors turns that request and the full
+answer into one clean page and publishes it to GitHub Pages:
+
+```
+https://<you>.github.io/pidoors-pages/2026-12-08-what-should-we-test-first-3fa2c/
+```
+
+- **Preview** shows the page before anything is published.
+- The page is public: anyone with the link can read it, and it is listed on
+  the site's front page.
+- By default the page has your request and the agent's answers only. Tick
+  the box to add reasoning, tool output and teammates' replies, collapsed.
+- It needs the GitHub CLI, signed in (`brew install gh`, `gh auth login`).
+  The first share creates a public `pidoors-pages` repository in your
+  account and turns Pages on; a new page takes about a minute to appear.
+- The pages live in `~/.local/share/pidoors/pages`. To take one down, delete
+  its folder there and its entry in `exports.json`, then commit and push.
+
 ### From your phone
 
 ```sh

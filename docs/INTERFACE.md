@@ -206,6 +206,16 @@ Rows: 150 px monospace command + muted description, hover/active
 close`. Accepting fills the composer with `command ` and closes it. While
 open, `Enter` accepts instead of sending.
 
+### 5.x Share as a web page (`#share`)
+
+Opened by the **Share** link on a message the user typed (top right of the
+message; shown on hover, always on touch). Teammates' messages have none.
+One checkbox (include reasoning, tool output and teammates' replies),
+**Publish** and **Preview**. After publishing: the page's address, a
+**Copy link** button and a note that a new page can take a minute. The
+published page uses its own look (`assets/export.html`): Jost, white cards
+with dark borders and hard shadows, coral accent.
+
 ## 6. States and transitions
 
 | Situation | What changes |

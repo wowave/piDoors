@@ -75,6 +75,22 @@
   <ul id="chat-list"></ul>
 </dialog>
 
+<dialog id="share">
+  <header>
+    <div>
+      <h2>Share as a web page</h2>
+      <p class="muted small">Publishes this request and the answer to your GitHub Pages site. Anyone with the link can read it.</p>
+    </div>
+    <button id="share-close" class="link">Close</button>
+  </header>
+  <label class="check"><input type="checkbox" id="share-steps"> Also include how it got there: reasoning, tool output and teammates' replies. Look at the preview for private details first.</label>
+  <div class="toolbar">
+    <button id="share-publish" class="primary">Publish</button>
+    <button id="share-preview" class="secondary">Preview</button>
+  </div>
+  <div id="share-result"></div>
+</dialog>
+
 <dialog id="wizard">
   <header>
     <div>

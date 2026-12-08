@@ -1485,6 +1485,7 @@ dependencies = [
  "futures-lite 1.13.0",
  "open",
  "pidoors-core",
+ "pulldown-cmark",
  "serde",
  "serde_json",
  "tokio",
