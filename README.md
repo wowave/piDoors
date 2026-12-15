@@ -372,6 +372,13 @@ Global options: `-C <dir>` project root (default: current directory),
   `"mcp__*"`. Regenerate the team (`/team off`, `/team <id>`) or add it.
 - **`delegate socket unavailable: Address already in use`** — another pidoors
   is already running for the same project (one per project).
+- **"Rate limited by the model provider"** — the provider refused requests
+  because too many arrived at once on your account (HTTP 429). After pi's own
+  three quick retries, piDoors waits 30 s, 60 s and 120 s and tries again each
+  time. If it still fails, a hand-off is reported to the sender as failed and
+  a round-table completes without that member. Round-table members start one
+  second apart to avoid the burst. If it keeps happening, put some agents on
+  another provider or raise the account's limit.
 - **Port 7373 in use** — `pidoors gui --port 7400`.
 - **Empty sidebar or stale UI in the browser** — reload; if it persists,
   check `~/.local/state/pidoors/logs/pidoors.log`.

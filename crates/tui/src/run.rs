@@ -239,6 +239,9 @@ async fn after_event(
         let reply = app.take_reply(&ev.agent);
         for outcome in reg.settle(&ev.agent, &reply).await {
             match outcome {
+                Settled::Failed { handoff, reason } => {
+                    app.toast(format!("{} could not answer: {reason}", handoff.to));
+                }
                 Settled::RoundComplete { leader } => {
                     app.toast(format!("{leader}: round-table complete"));
                     if let Some(v) = app.views.get_mut(&leader) {

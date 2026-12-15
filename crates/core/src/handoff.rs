@@ -305,6 +305,11 @@ fn message_text(m: &serde_json::Value) -> String {
     }
 }
 
+/// What pidoors sends an agent whose turn was cut off by a rate limit, after
+/// waiting. It is not shown in the chat and does not end the answer to the
+/// message before it.
+pub const RETRY_NUDGE: &str = "[pidoors] The model provider was rate-limiting requests, so your last turn was cut off. Carry on from where you stopped.";
+
 /// The agent's answer to the user message `sent`: the last non-empty
 /// assistant text after the last occurrence of `sent` and before the next
 /// user message. `None` when `sent` is not in the transcript (pi has not
@@ -323,6 +328,7 @@ pub fn reply_after(messages: &[serde_json::Value], sent: &str) -> Option<String>
     let mut reply = String::new();
     for m in &messages[start + 1..] {
         match role(m).as_str() {
+            "user" if message_text(m).trim() == RETRY_NUDGE => {}
             "user" => break,
             "assistant" => {
                 let t = message_text(m);
@@ -444,5 +450,17 @@ mod tests {
             reply_message(&h, "  looks fine ")
                 .starts_with("[reply from reviewer · 2/3] looks fine")
         );
+    }
+
+    #[test]
+    fn reply_after_reads_past_the_rate_limit_nudge() {
+        let msgs = vec![
+            json!({"role": "user", "content": "task"}),
+            json!({"role": "user", "content": RETRY_NUDGE}),
+            json!({"role": "assistant", "content": [{"type": "text", "text": "done"}]}),
+            json!({"role": "user", "content": "next"}),
+            json!({"role": "assistant", "content": [{"type": "text", "text": "other"}]}),
+        ];
+        assert_eq!(reply_after(&msgs, "task").as_deref(), Some("done"));
     }
 }

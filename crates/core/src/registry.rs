@@ -62,6 +62,9 @@ pub struct AgentStatus {
     pub avatar_image: Option<String>,
 }
 
+/// Pause between the members of a round-table being started.
+const CONVENE_STAGGER: std::time::Duration = std::time::Duration::from_millis(1000);
+
 /// What a settle completed (see [`Registry::settle`]).
 #[derive(Debug)]
 pub enum Settled {
@@ -72,6 +75,8 @@ pub enum Settled {
     },
     /// The last take of a round-table arrived; the summary went to `leader`.
     RoundComplete { leader: String },
+    /// The target could not answer a hand-off (see [`Registry::fail`]).
+    Failed { handoff: Handoff, reason: String },
 }
 
 /// One agent and its process.
@@ -499,6 +504,40 @@ impl Registry {
         out
     }
 
+    /// `agent` could not finish its run. Close everything that was waiting
+    /// on it: hand-offs are reported as failed, and a round-table gets a
+    /// stand-in take so it still completes.
+    pub async fn fail(&mut self, agent: &str, reason: &str) -> Vec<Settled> {
+        let all = vec![true; self.tracker.jobs(agent).len()];
+        let mut out = Vec::new();
+        for job in self.tracker.take(agent, &all) {
+            match job.kind {
+                JobKind::Handoff(handoff) => {
+                    self.log.log(
+                        "handoff_failed",
+                        json!({"id": handoff.id, "from": handoff.from, "to": handoff.to, "reason": reason}),
+                    );
+                    out.push(Settled::Failed {
+                        handoff,
+                        reason: reason.to_string(),
+                    });
+                }
+                JobKind::Round(id) => {
+                    let take = format!("(no answer: {reason})");
+                    if let Some(leader) = self.round_reply(id, agent, &take).await {
+                        out.push(Settled::RoundComplete { leader });
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Ask `agent` to carry on after a rate limit cut its turn off.
+    pub async fn nudge(&mut self, agent: &str) -> Result<()> {
+        self.deliver(agent, handoff::RETRY_NUDGE).await
+    }
+
     /// A hand-off was answered with `reply`. A `delegate` hand-off is handed
     /// back to the caller (its tool call is parked on the socket); otherwise
     /// the reply is posted into the sender's session as a hand-off one level
@@ -559,7 +598,12 @@ impl Registry {
         );
         let message = handoff::Round::message(leader, topic);
         let id = self.tracker.add_round(leader, topic, members.clone());
-        for m in &members {
+        for (i, m) in members.iter().enumerate() {
+            // Start members a moment apart: a provider that limits requests
+            // per account refuses a burst of simultaneous ones.
+            if i > 0 {
+                tokio::time::sleep(CONVENE_STAGGER).await;
+            }
             self.deliver(m, &message).await?;
             self.tracker.push_round(m, id, message.clone());
         }

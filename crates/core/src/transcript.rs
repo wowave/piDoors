@@ -40,6 +40,25 @@ pub enum Level {
     Error,
 }
 
+/// Whether a provider error says "too many requests".
+pub fn is_rate_limit(error: &str) -> bool {
+    let e = error.to_lowercase();
+    e.contains("429")
+        || e.contains("rate limit")
+        || e.contains("rate_limit")
+        || e.contains("too many requests")
+        || e.contains("速率限制")
+}
+
+/// A provider error in plain words where pidoors knows what it means.
+pub fn friendly_error(error: &str) -> String {
+    if is_rate_limit(error) {
+        "the model provider is rate-limiting this account (too many requests at once)".into()
+    } else {
+        error.to_string()
+    }
+}
+
 /// One displayable item in the chat pane.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -276,6 +295,7 @@ impl Transcript {
                         // have shown the user's line already (the web GUI
                         // does, for immediacy); the echo must not duplicate it.
                         if !text.trim().is_empty()
+                            && text.trim() != crate::handoff::RETRY_NUDGE
                             && !matches!(self.blocks.last(), Some(Block::User { text: t }) if *t == text)
                         {
                             self.push(Block::User { text });
@@ -317,6 +337,7 @@ impl Transcript {
                 let attempt = ev.get("attempt").and_then(Value::as_u64).unwrap_or(0);
                 let max = ev.get("maxAttempts").and_then(Value::as_u64).unwrap_or(0);
                 let msg = ev.get("errorMessage").and_then(Value::as_str).unwrap_or("");
+                let msg = friendly_error(msg);
                 self.notice(Level::Warning, format!("retry {attempt}/{max}: {msg}"));
             }
             "auto_retry_end" if ev.get("success").and_then(Value::as_bool) == Some(false) => {
@@ -324,6 +345,7 @@ impl Transcript {
                     .get("finalError")
                     .and_then(Value::as_str)
                     .unwrap_or("unknown error");
+                let msg = friendly_error(msg);
                 self.notice(Level::Error, format!("gave up after retries: {msg}"));
             }
             "extension_error" => {
@@ -382,7 +404,7 @@ impl Transcript {
             match role(Some(m)) {
                 Some("user") => {
                     let text = content.map(content_text).unwrap_or_default();
-                    if !text.trim().is_empty() {
+                    if !text.trim().is_empty() && text.trim() != crate::handoff::RETRY_NUDGE {
                         t.push(Block::User { text });
                     }
                 }
@@ -785,5 +807,15 @@ mod tests {
             ["abcde", "fghij", "klmno", "p"]
         );
         assert_eq!(wrap("", 10), [""]);
+    }
+
+    #[test]
+    fn rate_limit_errors_are_recognised_and_reworded() {
+        let zhipu = r#"429: {"code":"1302","message":"您的账户已达到速率限制，请您控制请求频率"}"#;
+        assert!(is_rate_limit(zhipu));
+        assert!(is_rate_limit("Rate limit exceeded"));
+        assert!(!is_rate_limit("500 internal error"));
+        assert!(friendly_error(zhipu).contains("rate-limiting"));
+        assert_eq!(friendly_error("boom"), "boom");
     }
 }

@@ -153,6 +153,19 @@ pub struct Engine {
     wizard: WizardStep,
     /// Real-avatar search (see [`crate::avatars`]).
     avatars: AvatarsJob,
+    /// Agents whose current run gave up on a provider error, with the error.
+    failed: HashMap<String, String>,
+    /// Rate-limit retries: tries made so far, and when the next one is due.
+    retries: HashMap<String, Retry>,
+}
+
+/// Waits before pidoors itself retries a rate-limited agent, in seconds.
+const RETRY_DELAYS: [u64; 3] = [30, 60, 120];
+
+#[derive(Debug, Default)]
+struct Retry {
+    tries: usize,
+    due: Option<std::time::Instant>,
 }
 
 impl Engine {
@@ -190,6 +203,8 @@ impl Engine {
             chat: None,
             wizard: WizardStep::Idle,
             avatars: AvatarsJob::Idle,
+            failed: HashMap::new(),
+            retries: HashMap::new(),
         };
         let newest = e
             .chats
@@ -425,7 +440,35 @@ impl Engine {
             .and_then(|t| t.last_reply.clone())
             .unwrap_or_default();
 
+        if kind == "auto_retry_end"
+            && ev.event.get("success").and_then(Value::as_bool) == Some(false)
+        {
+            let error = ev
+                .event
+                .get("finalError")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown error");
+            self.failed.insert(agent.clone(), error.to_string());
+        }
+
         if kind == "agent_settled" {
+            // The run gave up on a provider error: wait and try again when
+            // it was a rate limit, otherwise tell whoever was waiting.
+            let mut outcomes = Vec::new();
+            match self.failed.remove(&agent) {
+                Some(error) if self.schedule_retry(&agent, &error) => {
+                    self.publish();
+                    self.push(Push::Agent { agent, event: kind });
+                    return;
+                }
+                Some(error) => {
+                    let reason = crate::transcript::friendly_error(&error);
+                    outcomes = self.reg.fail(&agent, &reason).await;
+                }
+                None => {
+                    self.retries.remove(&agent);
+                }
+            }
             if agent == "scout" {
                 if matches!(self.avatars, AvatarsJob::Searching { .. }) {
                     self.avatars_on_settled(&reply).await;
@@ -433,8 +476,10 @@ impl Engine {
                     self.wizard_on_settled(&reply).await;
                 }
             }
-            for outcome in self.reg.settle(&agent, &reply).await {
+            outcomes.extend(self.reg.settle(&agent, &reply).await);
+            for outcome in outcomes {
                 match outcome {
+                    Settled::Failed { handoff, reason } => self.report_failed(handoff, &reason),
                     Settled::RoundComplete { leader } => self.notice(
                         &leader,
                         Level::Info,
@@ -484,6 +529,108 @@ impl Engine {
         }
         self.publish();
         self.push(Push::Agent { agent, event: kind });
+    }
+
+    /// Plan another try for `agent` after a rate limit. `false` when the
+    /// error is something else or the tries are used up.
+    fn schedule_retry(&mut self, agent: &str, error: &str) -> bool {
+        let tries = self.retries.get(agent).map_or(0, |r| r.tries);
+        if !crate::transcript::is_rate_limit(error) || tries >= RETRY_DELAYS.len() {
+            self.retries.remove(agent);
+            return false;
+        }
+        let secs = RETRY_DELAYS[tries];
+        self.retries.insert(
+            agent.to_string(),
+            Retry {
+                tries: tries + 1,
+                due: Some(std::time::Instant::now() + std::time::Duration::from_secs(secs)),
+            },
+        );
+        self.notice(
+            agent,
+            Level::Warning,
+            format!(
+                "Rate limited by the model provider. Trying again in {secs} s ({} of {}).",
+                tries + 1,
+                RETRY_DELAYS.len()
+            ),
+        );
+        true
+    }
+
+    /// Call about once a second: starts the retries that are due.
+    pub async fn tick(&mut self) {
+        let now = std::time::Instant::now();
+        let due: Vec<String> = self
+            .retries
+            .iter()
+            .filter(|(_, r)| r.due.is_some_and(|d| d <= now))
+            .map(|(a, _)| a.clone())
+            .collect();
+        if due.is_empty() {
+            return;
+        }
+        for agent in due {
+            if let Some(r) = self.retries.get_mut(&agent) {
+                r.due = None;
+            }
+            // Something else already set the agent going; it has the context.
+            if self
+                .reg
+                .statuses()
+                .iter()
+                .any(|s| s.name == agent && s.running)
+            {
+                continue;
+            }
+            match self.reg.nudge(&agent).await {
+                Ok(()) => self.notice(&agent, Level::Info, "Trying again now."),
+                Err(e) => {
+                    self.retries.remove(&agent);
+                    let reason = e.to_string();
+                    self.notice(
+                        &agent,
+                        Level::Error,
+                        format!("could not try again: {reason}"),
+                    );
+                    for outcome in self.reg.fail(&agent, &reason).await {
+                        match outcome {
+                            Settled::Failed { handoff, reason } => {
+                                self.report_failed(handoff, &reason)
+                            }
+                            Settled::RoundComplete { leader } => self.notice(
+                                &leader,
+                                Level::Info,
+                                "↩ round-table complete — synthesising the team's takes",
+                            ),
+                            Settled::Handoff { .. } => {}
+                        }
+                    }
+                }
+            }
+        }
+        self.publish();
+    }
+
+    /// `handoff.to` could not answer: release the caller if it is blocked in
+    /// a `delegate` call, and say so in its chat.
+    fn report_failed(&mut self, handoff: crate::Handoff, reason: &str) {
+        let text = format!("{} could not answer: {reason}", handoff.to);
+        if handoff.via_tool {
+            let parked = self.waiting.get_mut(&handoff.to).and_then(|v| {
+                if v.is_empty() {
+                    None
+                } else {
+                    Some(v.remove(0))
+                }
+            });
+            if let Some(incoming) = parked {
+                self.reg
+                    .answer_delegate(incoming, DelegateReply::err(text.clone()));
+            }
+        }
+        self.notice(&handoff.from, Level::Error, text);
     }
 
     /// A request from an agent's `delegate`/`convene` tool.
@@ -971,6 +1118,8 @@ impl Engine {
 
     pub async fn abort(&mut self, agent: &str) -> Result<()> {
         self.reg.abort(agent).await?;
+        self.retries.remove(agent);
+        self.failed.remove(agent);
         if let Some(r) = self.rows.iter_mut().find(|r| r.name == agent) {
             r.running = false;
         }

@@ -142,8 +142,16 @@ async fn event_loop(
     mut rx: broadcast::Receiver<AgentEvent>,
     mut delegate_rx: Option<mpsc::UnboundedReceiver<pidoors_core::delegate_socket::Incoming>>,
 ) {
+    let mut ticker = tokio::time::interval(std::time::Duration::from_secs(1));
     loop {
         tokio::select! {
+            _ = ticker.tick() => {
+                let mut e = st.engine.lock().await;
+                e.tick().await;
+                for p in e.drain() {
+                    let _ = st.tx.send(p);
+                }
+            },
             ev = rx.recv() => match ev {
                 Ok(ev) => {
                     let mut e = st.engine.lock().await;
