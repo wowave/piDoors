@@ -205,6 +205,14 @@ fn router(state: Arc<Shared>) -> Router {
             get(|| async { static_file("app.css", "text/css") }),
         )
         .route(
+            "/logo.svg",
+            get(|| async { static_file("logo.svg", "image/svg+xml") }),
+        )
+        .route(
+            "/mark.svg",
+            get(|| async { static_file("mark.svg", "image/svg+xml") }),
+        )
+        .route(
             "/marked.min.js",
             get(|| async { static_file("marked.min.js", "application/javascript") }),
         )
@@ -242,6 +250,8 @@ fn static_file(name: &'static str, ctype: &'static str) -> Response {
         "app.js" => include_str!("../assets/app.js"),
         "app.css" => include_str!("../assets/app.css"),
         "marked.min.js" => include_str!("../assets/marked.min.js"),
+        "logo.svg" => include_str!("../assets/logo.svg"),
+        "mark.svg" => include_str!("../assets/mark.svg"),
         _ => unreachable!(),
     };
     (

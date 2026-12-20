@@ -192,7 +192,7 @@ pub async fn guard(
     .iter()
     .any(|h| req.headers().contains_key(*h));
     let allowed = (peer.ip().is_loopback() && !proxied)
-        || req.uri().path() == "/login"
+        || matches!(req.uri().path(), "/login" | "/logo.svg" | "/mark.svg")
         || session_cookie(&req).is_some_and(|t| auth.has_session(&t));
     if allowed {
         return next.run(req).await;
