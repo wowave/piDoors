@@ -405,3 +405,7 @@ JSONL protocol. `AGENTS.md` lists the design rules for anyone (or any agent)
 changing the code; `ROADMAP.md` what is deliberately not built yet.
 
 The interface is documented for designers in `docs/INTERFACE.md`.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
