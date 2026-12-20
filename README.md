@@ -1,5 +1,7 @@
 # piDoors
 
+[![GitHub stars](https://img.shields.io/github/stars/wowave/piDoors?style=flat&label=stars&color=1b1b19)](https://github.com/wowave/piDoors/stargazers)
+
 A multi-agent system on top of [pi](https://pi.dev): persistent, named agents
 you talk to individually and that hand work to each other — your own coding
 agents, or preset teams of fictional characters. Two interfaces, one model:
